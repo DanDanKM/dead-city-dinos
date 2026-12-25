@@ -1,0 +1,40 @@
+# Dead City Dinos
+
+Ride Blaze. Save the city. Find out what happened! Felix's 3D dinosaur shooter and mystery, set in 2076. Built on the Croc Crossing engine with its own small 3D renderer. Play it at https://dandankm.github.io/dead-city-dinos/ The design and the plan for the next worlds are in `DESIGN.md`.
+
+## Play it on this PC
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\Serve-Local.ps1 -Port 8771
+```
+Then open http://localhost:8771/ in Chrome or Edge.
+
+| | PC | iPad (hold it sideways) |
+|---|---|---|
+| Ride | arrow keys or WASD | left thumb |
+| Look and aim up or down | mouse up or down (or I and K) | slide on the right side |
+| Shoot | space bar, or click a baddie | 🎯, or tap a baddie |
+| Fly | hold F | hold 🚀 |
+| Climb | ride straight at the thick green vines | the same |
+| Swim and dive | ride into the lake, hold C to dive | hold 🤿 |
+| Open a door | E | ✋ |
+| Change gun | 1, 2, 3 | tap the gun |
+| Mega roar (after the secret room) | R | 📢 |
+
+## Files
+| File | What |
+|---|---|
+| `content.js` | game data and every spoken line (strict JSON) |
+| `gl.js` | the 3D renderer and shape builder |
+| `models.js` | dinosaurs, people, slimes, spiders, guns, things to find |
+| `comms.js` | the headset screen: faces of Tex Turbo, Doctor Priya Pixel, Kingston Volt and Sarge McThunder (who says what is `who` in `content.js`) |
+| `scenes.js` | places, drawn as text maps: move a letter to move a building, relic or fire |
+| `sound.js` | made-up sound effects and music |
+| `modes/world.js` | the game: numbers for guns and baddies are at the top |
+| `modes/map.js` | the world picker |
+| `engine.js` | shared engine: voices, profiles, settings, share, offline, levels |
+| `test/bot.js` | robot player: open `?test=1`, run `G.botStart({ who: 'Felix' })`, read `window.__bot`; `G.moves('Felix')` checks climbing, swimming, flying and doors |
+
+After changing `content.js` run `tools\Build-Lines.ps1`. Before publishing run `tools\Preflight.ps1` and bump `SHELL` in `sw.js`.
+
+## Voices
+Every line is voiced with ElevenLabs. `tools\Generate-Voices.ps1` makes only new or changed lines (costs credits; add `-DryRun` to see how many first, `-Only nova` for one character). Each character's voice is set in `tools\voices.json`; `tools\Make-Samples.ps1` makes samples to pick from.

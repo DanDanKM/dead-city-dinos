@@ -1,0 +1,19 @@
+{
+  "groups": [
+    { "title": "Doctor Nova, the young scientist", "note": "Tex is picked: Rusty Wade.",
+      "lines": [ { "id": "code", "text": "You cracked the code! You're a genius! Nobody has opened this door for fifty years!" } ],
+      "options": [
+        { "id": "nova_c", "label": "A. Riya (Indian, bright and playful)", "vid": "ap9u88ASoaw5MDlIn5BP", "model": "eleven_v3", "respell": false },
+        { "id": "nova_d", "label": "B. Zoey (Irish, upbeat)", "vid": "f4EpLLfw2IURnw62TRtz", "model": "eleven_v3", "respell": false } ] },
+    { "title": "Jax, the bounty hunter", "note": "",
+      "lines": [ { "id": "door", "text": "A door. I love doors. There's always loot behind them." } ],
+      "options": [
+        { "id": "jax_c", "label": "A. Akeem (Jamaican, deep and dark)", "vid": "nex7DxQU5Fcu84wJVpK9", "model": "eleven_v3", "respell": false },
+        { "id": "jax_d", "label": "B. William (New Zealand, rugged)", "vid": "BTGyeM5mXQG9spZ5F9uw", "model": "eleven_v3", "respell": false } ] },
+    { "title": "Sarge, the war veteran", "note": "",
+      "lines": [ { "id": "big", "text": "That's a big one, soldier! Bring the lava!" } ],
+      "options": [
+        { "id": "sarge_c", "label": "A. Chris (Scottish storyteller)", "vid": "gcEKsrvQs8k57cA3W7bc", "model": "eleven_v3", "respell": false },
+        { "id": "sarge_d", "label": "B. Gerald (English, raspy old character)", "vid": "fGIZlgPQ75MMlvQ6WxgY", "model": "eleven_v3", "respell": false } ] }
+  ]
+}

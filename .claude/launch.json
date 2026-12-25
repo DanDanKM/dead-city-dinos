@@ -1,0 +1,1 @@
+{ "version": "0.0.1", "configurations": [ { "name": "game", "runtimeExecutable": "powershell", "runtimeArgs": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tools/Serve-Local.ps1", "-Port", "8771"], "port": 8771 } ] }

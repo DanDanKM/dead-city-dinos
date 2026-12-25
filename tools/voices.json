@@ -1,0 +1,10 @@
+{
+  "narrator": { "id": "B5nXKjaYRMU7hmcu1Fhk", "label": "Tex: Rusty Wade, old prospector (picked by the family)", "model": "eleven_v3" },
+  "cast": {
+    "nova": { "id": "ap9u88ASoaw5MDlIn5BP", "label": "Riya, Indian (picked by the family)", "model": "eleven_v3" },
+    "jax": { "id": "nex7DxQU5Fcu84wJVpK9", "label": "Akeem, Jamaican (picked by the family)", "model": "eleven_v3" },
+    "sarge": { "id": "gcEKsrvQs8k57cA3W7bc", "label": "Chris, Scottish (picked by the family)", "model": "eleven_v3" }
+  },
+  "voices": [],
+  "say": {}
+}

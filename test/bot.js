@@ -1,0 +1,65 @@
+'use strict';
+/* bot.js (loaded with ?test=1): a robot player. It drives Blaze to the arrow, shoots, solves the puzzles and beats the king, faster than real time.
+     G.botStart({ who: 'Felix', skill: 1, secrets: true })  then read window.__bot
+   It never touches the family's real progress. Also counts any spoken line that has no text. */
+(() => {
+const errors = [], asked = new Set(), noText = new Set();
+addEventListener('error', e => errors.push(e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno));
+const say0 = G.say; G.say = (...k) => { k.flat().filter(Boolean).forEach(x => { asked.add(x); if (!G.lineText(x)) noText.add(x); }); return say0(...k); };
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), wait = ms => new Promise(r => setTimeout(r, ms));
+const vis = id => !G.$(id).classList.contains('hidden');
+function go(S, x, z, stop) { // steer with the same keys a child uses
+  const p = S.P, d = Math.hypot(x - p.x, z - p.z), K = G.keys; if (!S.bf || S.bfk !== (x | 0) + ',' + (z | 0) || S.t - S.bft > .5) { S.bf = G.worldFlow(x, z); S.bfk = (x | 0) + ',' + (z | 0); S.bft = S.t; }
+  const a = wrap(G.worldToward(p, { x, z }, S.bf) - p.yaw); K.left = a > .12; K.right = a < -.12; K.up = d > stop && Math.abs(a) < .9; K.down = false; 
+  if (S.bx !== undefined && K.up && Math.hypot(p.x - S.bx, p.z - S.bz) < .02) S.bs = (S.bs || 0) + 1; else S.bs = Math.max(0, (S.bs || 0) - .2); S.bx = p.x; S.bz = p.z; if (S.bs > 25) { S.bback = 40; S.bs = 0; } if (S.bback > 0) { S.bback--; K.up = false; K.down = true; K.left = true; K.right = false; }
+  return d;
+}
+function think(S, o) {
+  const p = S.P, K = G.keys, n = S.sc.name; K.act = false; if (S.over || S.win) return;
+  if (S.pad) { K.up = K.left = K.right = false; if (S.pad.bad > 0 || S.pad.ok) return; const c = G.prog.city.code, w = c[S.pad.seq.length], i = G.C.symbols.findIndex(s => s[0] === w), t = G.worldTile(i); return G.worldPad({ x: t.x + 20, y: t.y + 20 }); }
+  if (n === 'vault') { const t = G.worldGoal(); go(S, t.x, t.z, t === S.sc.term ? 4.6 : 0); K.act = !!S.sight; return; }
+  const foe = S.E.filter(e => !e.dead).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
+  const nd = e => e.type === 'king' ? e.phase : e.k ? e.k.need : e.need;
+  if (S.sight && Math.random() < o.skill) { if (!S.easy) G.worldGun(nd(S.sight)); K.act = true; } else if (S.sight) K.act = true;
+  if (n === 'arena') { const k = S.king; if (!k || k.gone) return; if ((k.st === 'crouch' || k.st === 'air') && Math.random() < o.skill) { const a = Math.atan2(p.x - k.to.x, p.z - k.to.z) + .7; return go(S, Math.max(-24, Math.min(24, k.to.x + Math.sin(a) * 14)), Math.max(-24, Math.min(24, k.to.z + Math.cos(a) * 14)), 1); } go(S, k.x, k.z, 15); return; }
+  if (foe) { const w = Math.atan2(foe.y + foe.k.h * .55 - p.y - 3.5, Math.max(4, Math.hypot(foe.x - p.x, foe.z - p.z))); p.look += (Math.max(-.4, Math.min(1, w)) - p.look) * .2; S.lookT = S.t; } // looks up at the flying ones
+  if (S.bfoe && S.bfoe.dead) S.bfoe = null; if (!S.bfoe && foe && Math.hypot(foe.x - p.x, foe.z - p.z) < 24) S.bfoe = foe; if (S.bfoe) { const foe = S.bfoe; // sticks with one baddie
+    go(S, foe.x, foe.z, 11); return; }
+  const c = G.prog.city; if (o.secrets && !c.story) { const ob = S.obj[0], rl = S.items.find(i => i.kind === 'relic');
+    if (rl && !S.obj.some(x => (x.id === 'wall' && rl.id === 0) || (x.id === 'fire' && rl.id === 1))) return go(S, rl.x, rl.z, 0);
+    if (ob) { const t = ob.id === 'crane' ? [ob.x, ob.z + 9] : [ob.x, ob.z + 10]; if (go(S, ob.x, ob.z, ob.id === 'crane' ? 12 : 10) < 13) { S.sight === ob || 0; } return; }
+    return go(S, S.sc.door.x + 2, S.sc.door.z, .5); }
+  const t = G.worldGoal(); if (t) go(S, t.x, t.z, S.gateOpen ? 0 : 9);
+}
+G.botStart = async (o = {}) => {
+  o = { who: 'Felix', skill: .9, secrets: true, max: 900, ...o }; const B = window.__bot = { running: true, sec: 0, deaths: 0, log: [], errors, noText };
+  ['menu', 'agePick', 'settings', 'share', 'card'].forEach(id => G.$(id).classList.add('hidden')); const [n, age] = o.who.split(':'); G.saveProg = () => {}; G.tick = () => {}; G.settings.quiet = true; G.settings.limit = 0; G.keys = {}; G.speaking = () => false; // faster than speech, so never wait for a line to finish
+  if (n === 'Team') { G.coop = {}; for (const k of G.KIDS) G.coop[k] = G.blank(); G.player = G.KIDS[0]; G.prog = G.coop[G.player]; } else { G.coop = null; G.player = n; G.prog = G.blank(); G.prog.age = +age || 0; }
+  G.startLevel(0); let last = '', minHp = 9, hits = 0, php = 6;
+  try { while (B.sec < o.max && (G.run || vis('card'))) {
+    if (vis('card')) { const t = G.$('cardTitle').textContent + ' ' + G.$('cardBig').textContent.replace(/\n/g, ' '); B.log.push(Math.round(B.sec) + 's card ' + t); if (t.startsWith('💥')) B.deaths++; G.$('cardBtn').click(); continue; }
+    const S = G.worldState(); if (!S || G.mode !== G.modes.world) break;
+    for (let i = 0; i < 60; i++) { if (S.gone || vis('card')) break; think(S, o); G.mode.update(1 / 30); if (S.P.hp < php) hits++; php = S.P.hp; if (S.sight === undefined || i % 6 === 0) G.mode.draw(); B.sec += 1 / 30; }
+    const s = S.sc.name + (S.gateOpen ? '+gate' : ''); if (s !== last) { last = s; B.log.push(Math.round(B.sec) + 's ' + s + ' kills ' + S.kills + ' hp ' + S.P.hp + ' coins ' + G.prog.coins + ' guns ' + (G.prog.guns || [])); } B.now = s + ' ' + Math.round(S.P.x) + ',' + Math.round(S.P.z) + ' kills ' + S.kills + ' hp ' + S.P.hp + (S.king ? ' king ' + S.king.hp.toFixed(1) + '/' + S.king.phase : '') + ' coins ' + G.prog.coins;
+    await wait(0); } } catch (e) { errors.push(e.stack.slice(0, 400)); }
+  G.keys = {}; B.hits = hits; B.finished = !G.run; B.stars = G.prog.stars; B.city = G.prog.city; B.guns = G.prog.guns; B.asked = asked.size; B.noText = [...noText]; B.running = false; return B;
+};
+/* G.moves(): puts Blaze at each kind of place and checks that climbing, ramps, bridges, swimming, diving, flying, doors and looking up all work */
+G.moves = (who = 'Felix') => {
+  G.saveProg = () => {}; G.tick = () => {}; G.settings.quiet = true; ['menu', 'agePick', 'settings', 'share', 'card', 'pause'].forEach(id => G.$(id).classList.add('hidden')); G.coop = null; G.player = who; G.prog = G.blank(); G.startLevel(0); if (vis('card')) G.$('cardBtn').click(); if (!G.worldState()) G.nextStep();
+  const S = G.worldState(), p = S.P, s = S.sc, out = {}, cell = s.cell; S.E = []; let top = -99, low = 99;
+  const go = (sec, keys = {}, each) => { top = -99; low = 99; for (let i = 0; i < sec * 30; i++) { G.keys = { ...keys }; S.keyFly = !!keys.fly; S.keyDive = !!keys.dive; S.keyLook = keys.look || 0; p.hp = 6; p.inv = 1; S.rocks = []; G.mode.update(1 / 30); G.mode.draw(); G.$('card').classList.add('hidden'); top = Math.max(top, p.y); low = Math.min(low, p.y); if (each && each()) return true; } return false; };
+  const put = (c, r, yaw) => { const q = s.xz(c, r); Object.assign(p, { x: q.x, z: q.z, lx: q.x, lz: q.z, yaw, v: 0, vy: 0, y: s.floor(q.x, q.z), on: true, fuel: 1, dry: false, wet: false, look: 0 }); S.cam = null; }, r1 = v => Math.round(v * 10) / 10;
+  const test = (n, ok, info) => { out[n] = (ok ? 'ok ' : 'FAIL ') + info; };
+  s.climbs.forEach((k, i) => { const a = Math.atan2(-k.nx, -k.nz), q = s.cr(k.x + k.nx * 3, k.z + k.nz * 3); put(q.c, q.r, a); const ok = go(6, { up: true }, () => p.on && p.y > k.h - .5); test('climb ' + i, ok, 'to ' + r1(p.y) + ' of ' + k.h); });
+  put(6, 12, -Math.PI / 2); go(3, { up: true }); test('ramp west', top > 5.8, r1(top)); put(12, 14, 0); go(3, { up: true }); test('ramp south', top > 5.8, r1(top));
+  put(3, 13, 0); go(2.2, { up: true }); test('bridge', low > 5.5, 'lowest ' + r1(low) + ' ended z ' + r1((p.z / cell + s.rows / 2)));
+  put(12, 9.6, -Math.PI / 2); go(1.6, { up: true }); test('hill', top > 2, r1(top));
+  put(13, 4, Math.PI / 2); go(3, { up: true }); test('float', p.wet && p.y > -3, r1(p.y)); put(15.5, 4, Math.PI / 2); go(4, { dive: true }); test('dive', p.y < -8.5, r1(p.y)); go(4); test('float up', p.y > -2.6, r1(p.y)); go(5, { up: true }, () => p.on && p.y === 0); test('climb out', p.y === 0, r1(p.y) + ' at col ' + r1(p.x / cell + s.cols / 2));
+  put(9.5, 14, 0); go(2, { fly: true }); const h = p.y; test('fly', h > 8, r1(h)); go(4); test('soft landing', p.y <= .1, r1(p.y)); go(9, { fly: true }); test('fuel', who === 'Remi' ? top > 20 : p.fuel < .5, 'top ' + r1(top));
+  put(9.5, 14, 0); go(1.5, { look: 1 }); test('look up', p.look > .9, r1(p.look)); go(2, { look: -1 }); test('look down', p.look < -.4, r1(p.look));
+  for (const d of S.doors) { const q = s.cr(d.x + d.nx * 3, d.z + d.nz * 3); put(q.c, q.r, Math.atan2(-d.nx, -d.nz)); go(.3); const seen = S.hand === d; G.worldHand(); go(2, { up: true }); test('door ' + d.kind, seen && d.open && Math.hypot(p.x - d.cx, p.z - d.cz) < 4.5, seen + ''); S.E = []; }
+  test('eggs', s.eggs.length === 5, s.eggs.map(q => r1(s.floor(q.x, q.z))).join()); test('errors', !errors.length, errors.join('|').slice(0, 500)); G.keys = {}; S.keyFly = S.keyDive = false; return out;
+};
+G.unasked = () => Object.keys(LINES).filter(k => !asked.has(k));
+})();
