@@ -119,7 +119,9 @@ const fetchT = (url, ms, opt = {}) => { const ctl = window.AbortController ? new
 const have = new Set(), ver = {};
 const indexFromCache = () => window.caches ? caches.match('voice/index.json', { ignoreSearch: true }).then(r => r ? r.json() : null).catch(() => null) : Promise.resolve(null);
 G.voiceIndexOk = false;
-const haveReady = fetchT('voice/index.json', 5000, { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null)
+/* the PC download (tools/Make-Release.ps1) is opened straight from a folder, where a page may not fetch files: its voices come along in voice-pack.js */
+const PACK = window.VOICE_PACK || null, unpack = k => { const s = atob(PACK.clips[k]), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a.buffer; };
+const haveReady = (PACK ? Promise.resolve(PACK.index) : fetchT('voice/index.json', 5000, { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null))
   .then(a => a && typeof a === 'object' ? a : indexFromCache()) // offline, or a wifi login page instead of the list: use the saved copy
   .then(a => {
     if (Array.isArray(a)) a.forEach(k => have.add(k)); else if (a) for (const k in a) { have.add(k); ver[k] = a[k]; }
@@ -170,7 +172,7 @@ function loadClip(k, hi = false) {
   let p = bufs.get(k);
   if (hi) { hot.add(k); bump(k); }
   if (p) { bufs.delete(k); bufs.set(k, p); return p; } // most recently used moves to the back
-  p = fetchT(G.voiceUrl(k), 8000).then(r => r.ok ? r.arrayBuffer() : null).then(ab => ab ? decode(ab, 4000, hi, k) : null).then(b => b && trimClip(b, k)).catch(() => null)
+  p = (PACK && PACK.clips[k] ? Promise.resolve().then(() => unpack(k)) : fetchT(G.voiceUrl(k), 8000).then(r => r.ok ? r.arrayBuffer() : null)).then(ab => ab ? decode(ab, 4000, hi, k) : null).then(b => b && trimClip(b, k)).catch(() => null)
     .then(b => { if (!b && bufs.get(k) === p) bufs.delete(k); return b; }); // a failed clip is tried again next time, not remembered as missing
   bufs.set(k, p);
   while (bufs.size > MAXBUFS) bufs.delete(bufs.keys().next().value);
@@ -346,7 +348,7 @@ G.audioDebug = () => ({ state: ac && ac.state, dead: !!G.audioDead, rebuilds: G.
 G.player = G.KIDS[0];
 const blank = () => ({ unlocked: 0, stars: {}, stickers: {}, skill: {}, coins: 0, age: 0, lastDay: '', streak: 0 });
 G.blank = blank;
-G.loadProg = n => { try { return Object.assign(blank(), JSON.parse(localStorage.getItem(KEY + '-' + n)) || {}); } catch (e) { return blank(); } };
+G.loadProg = n => { try { const p = Object.assign(blank(), JSON.parse(localStorage.getItem(KEY + '-' + n)) || {}), L = CONTENT.levels; while (p.unlocked < L.length - 1 && p.stars[L[p.unlocked].id]) p.unlocked++; return p; } catch (e) { return blank(); } }; // beat the last world before a new one was added? Then the new one is open
 G.saveProg = () => { try { localStorage.setItem(KEY + '-' + G.player, JSON.stringify(G.prog)); } catch (e) {} };
 G.settings = (() => { const d = { limit: 20, music: true, musicVol: 1, quiet: false }; try { return Object.assign(d, JSON.parse(localStorage.getItem(KEY + '-settings')) || {}); } catch (e) { return d; } })();
 G.saveSettings = () => { try { localStorage.setItem(KEY + '-settings', JSON.stringify(G.settings)); } catch (e) {} };
@@ -448,15 +450,17 @@ G.setMode = (m, ...args) => { document.body.classList.toggle('easy', G.isEasy())
 function fit() {
   const pad = $('pad'), padH = pad.dataset.kind === 'none' ? 8 : pad.offsetHeight + 20;
   const s = Math.min(innerWidth / W, (innerHeight - (padH > 8 ? padH : 0)) / H); // fills the whole screen
-  cv.style.width = (W * s) + 'px'; cv.style.height = (H * s) + 'px';
+  for (const c of [cv, G.under]) if (c) { c.style.width = (W * s) + 'px'; c.style.height = (H * s) + 'px'; }
 }
+/* the 3D picture sits on its own canvas right under the 2D one, so it never has to be copied: much lighter work for an iPad */
+G.show3d = () => { if (!G.under && window.R && R.cv) { G.under = R.cv; R.cv.id = 'world3d'; cv.parentNode.insertBefore(R.cv, cv); fit(); } g.clearRect(0, 0, W, H); };
 G.fit = fit;
 addEventListener('resize', fit);
 let last = 0, even = 1 / 60;
 function loop(ts) {
   const raw = (ts - last) / 1000 || 0; last = ts; if (window.R && R.pace) R.pace(raw * 1000);
   even += (Math.min(.05, raw) - even) * (Math.abs(raw - even) > .02 ? 1 : .15); const dt = even; // evens out tiny differences between frames, which look like stutter
-  if (G.mode) { if (!G.overlayOpen() || G.mode.animateUnderCards) G.mode.update && G.mode.update(dt, G.overlayOpen()); G.mode.draw && G.mode.draw(); G.drawCoinPop(dt); drawCaption(dt); }
+  if (G.mode) { if (!G.overlayOpen() || G.mode.animateUnderCards) G.mode.update && G.mode.update(dt, G.overlayOpen()); G.mode.draw && G.mode.draw(); G.drawCoinPop(dt); G.filmed = false; drawCaption(dt); if (G.filmed && G.mode.draw) { G.mode.draw(); drawCaption(0); } } // a speaker's portrait was just filmed with the 3D camera: put the game's picture back
   G.musicTick();
   requestAnimationFrame(loop);
 }
@@ -667,7 +671,7 @@ function levelDone() {
     G.saveProg(); G.earn(stars * 2);
   }
   G.jingle();
-  G.sayNow(...['level_done', R.extra || (unlockedNew ? 'next_open' : null)].filter(Boolean).map(G.vkey));
+  G.sayNow(...['level_done', R.extra || (unlockedNew && !R.told ? 'next_open' : null)].filter(Boolean).map(G.vkey));
   const nx = C.levels[R.idx + 1];
   G.showCard('🎉', '⭐'.repeat(stars), unlockedNew && nx ? '➡️ ' + nx.emoji + ' ' + nx.name : '', '🗺️', () => { G.run = null; G.setMode(G.modes.map); });
 }
@@ -680,6 +684,6 @@ G.boot = () => {
   buildMenu(); refreshMenu(); quietUi(); fit();
   G.setMode(G.modes.map, true);
   requestAnimationFrame(loop);
-  if (/[?&]test\b/.test(location.search)) for (const f of ['bot', 'touch', 'view']) { const s = document.createElement('script'); s.src = 'test/' + f + '.js'; document.body.appendChild(s); } // test harness (online only)
+  if (/[?&]test\b/.test(location.search)) for (const f of ['bot','touch','view','stuck','drive']) { const s = document.createElement('script'); s.src = 'test/' + f + '.js'; document.body.appendChild(s); } // test harness (online only)
 };
 })();

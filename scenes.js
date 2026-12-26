@@ -60,8 +60,9 @@ function base(name, map, cell, env, o = {}) {
     for (const d of sc.decks) if (y >= d.y - 1.3 && x > d.x0 && x < d.x1 && z > d.z0 && z < d.z1) h = Math.max(h, d.y); return h; };
   sc.solid = (x, z) => { const q = sc.cr(x, z); return sc.wall(q.c, q.r); };
   map.forEach((row, r) => [...row].forEach((ch, c) => { if (!/[#.pwl/]/.test(ch)) (sc.marks[ch] = sc.marks[ch] || []).push({ ...sc.xz(c, r), c, r }); }));
+  const mc = sc.mc || (sc.space ? { b: '#263242', t: '#4a5d78' } : sc.jungle ? { b: '#1d3320', t: '#35593a' } : { b: '#2b2622', t: '#57493f' }); // the little map's own colours for each world
   sc.mini = document.createElement('canvas'); sc.mini.width = cols * 24; sc.mini.height = rows * 24; const g = sc.mini.getContext('2d');
-  map.forEach((row, r) => [...row].forEach((ch, c) => { g.fillStyle = ch === 'l' ? '#ff6a1a' : ch === '#' ? (sc.space ? '#263242' : sc.jungle ? '#1d3320' : '#2b2622') : ch === 'p' || ch === '3' ? '#5f7d43' : ch === 'w' ? '#2f8aa5' : ch === '/' ? '#c9a45a' : '#9c8c78'; g.fillRect(c * 24, r * 24, 25, 25); if (ch === '#') { g.fillStyle = sc.space ? '#4a5d78' : sc.jungle ? '#35593a' : '#57493f'; g.fillRect(c * 24 + 3, r * 24 + 3, 18, 18); } }));
+  map.forEach((row, r) => [...row].forEach((ch, c) => { g.fillStyle = ch === 'l' ? mc.l || '#ff6a1a' : ch === '#' ? mc.b : ch === 'p' || ch === '3' ? '#5f7d43' : ch === 'w' ? mc.w || '#2f8aa5' : ch === '/' ? '#c9a45a' : mc.s || '#9c8c78'; g.fillRect(c * 24, r * 24, 25, 25); if (ch === '#') { g.fillStyle = mc.t; g.fillRect(c * 24 + 3, r * 24 + 3, 18, 18); } }));
   return sc;
 }
 /* ---------- props ---------- */
@@ -90,7 +91,7 @@ function building(g, sc, c, r, lo, hi) {
   vines(g, sc, c, r, x, z, h, cl);
 }
 function climbWall(g, sc, cl, x, z) { const [, , dx, dz, ht] = cl, f = sc.cell / 2, X = x + dx * f, Z = z + dz * f; sc.climbs.push({ x: X, z: Z, nx: dx, nz: dz, h: ht });
-  if (sc.space) { g.at(chain(tr(X, 0, Z), ry(Math.atan2(dx, dz))), g => { g.box('metal', 0, 0, .06, 6.6, ht, .12, [.2, .26, .32], 2); for (const s of [-3, -1, 1, 3]) g.box('metal', s, 0, .25, .22, ht, .3, [.7, .76, .8], 2); for (let y = .6; y < ht - .2; y += .9) for (const s of [-2, 0, 2]) g.box('plain', s, y, .28, 1.75, .16, .2, glow([.25, 1, .45]), 1); }); return; } // a glowing ladder // a wall of vines with bright flowers: this one can be climbed
+  if (sc.space || sc.ladder) { g.at(chain(tr(X, 0, Z), ry(Math.atan2(dx, dz))), g => { g.box('metal', 0, 0, .06, 6.6, ht, .12, [.2, .26, .32], 2); for (const s of [-3, -1, 1, 3]) g.box('metal', s, 0, .25, .22, ht, .3, [.7, .76, .8], 2); for (let y = .6; y < ht - .2; y += .9) for (const s of [-2, 0, 2]) g.box('plain', s, y, .28, 1.75, .16, .2, glow([.25, 1, .45]), 1); }); return; } // a glowing ladder // a wall of vines with bright flowers: this one can be climbed
     for (let y = 0; y < ht; y += .75) for (let o = -2.9; o < 3; o += .8) { const s = .75 + rs() * .5, a = o + (rs() - .5) * .5, d = .1 + rs() * .3, px = X + dx * d + dz * a, pz = Z + dz * d + dx * a, k = rs(), G1 = [.12 + k * .1, .4 + k * .25, .08], w = [Math.abs(dz) * s * .6, Math.abs(dx) * s * .6]; g.quad('grass', [px - w[0], y - .1, pz - w[1]], [px + w[0], y - .1, pz + w[1]], [px + w[0] * .6 + dx * .35, y + s * 1.2, pz + w[1] * .6 + dz * .35], [px - w[0] * .6 + dx * .35, y + s * 1.2, pz - w[1] * .6 + dz * .35], [G1, G1, [.4, .8, .2], [.4, .8, .2]], .6, .6, [dx, .5, dz]); if (rs() < .16) g.ball('plain', px + dx * .4, y + .5, pz + dz * .4, .17, .17, .17, glow(pickc([[1, .35, .7], [1, .8, .2], [.5, .9, 1]])), 6, 4); } }
 function vines(g, sc, c, r, x, z, h, cl) {
   for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { if (cl || sc.ch(c + dx, r + dz) === '#' || sc.ch(c + dx, r + dz) === '/') continue; const f = sc.cell / 2 + .07;
@@ -102,11 +103,11 @@ function vines(g, sc, c, r, x, z, h, cl) {
 function skirt(g, sc, c, r, mat, col) { const [a, b] = sc.ramps[c + ',' + r], { x, z } = sc.xz(c, r), h = sc.cell / 2; for (const s of [-1, 1]) { const px = x + b * h * s, pz = z + a * h * s, A = [px - a * h, 0, pz - b * h], B = [px + a * h, 0, pz + b * h], T = [px + a * h, LOW, pz + b * h], n = [b * s, 0, a * s]; g.quad(mat, A, B, T, A, col, 3, 2, n); g.quad(mat, B, A, A, T, col, 3, 2, n); } }
 function patch(g, mat, x0, z0, x1, z1, n, f, col, uv) { const dx = (x1 - x0) / n, dz = (z1 - z0) / n; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const a = x0 + i * dx, b = z0 + j * dz, c = a + dx, d = b + dz, m = [a + dx / 2, b + dz / 2]; g.quad(mat, [a, f(a, d), d], [c, f(c, d), d], [c, f(c, b), b], [a, f(a, b), b], typeof col === 'function' ? col(...m) : col, uv / n, uv / n, R.norm([(f(a, m[1]) - f(c, m[1])) / dx, 1, (f(m[0], b) - f(m[0], d)) / dz]), i * uv / n, j * uv / n); } }
 const heapAt = (g, x, y, z) => g.at(tr(x, y, z), g => { for (let i = 0; i < 2; i++) { const s = .5 + rs() * .9; g.box('rubble', (rs() - .5) * 2.4, -.1, (rs() - .5) * 2.4, s * 1.4, s, s, [.55, .5, .45], 2); } });
-function finish(sc, ground, stuff) { sc.ground = ground.done(); sc.stuff = stuff.done(); sc.draw = () => { R.cut = 3; R.draw(sc.ground, null, { noShadow: true }); R.cut = 1; R.draw(sc.stuff, null); R.cut = 0; }; return sc; }
+function finish(sc, ground, stuff) { sc.ground = ground.tiles(27); sc.stuff = stuff.tiles(27); const NS = { noShadow: true }; sc.draw = () => { R.cut = 1; R.world(sc.stuff); R.cut = 3; R.world(sc.ground, NS); R.cut = 0; }; return sc; }
 
 /* ---------- 1. the Ruined City ---------- */
 SCENES.city = () => {
-  R.reseed(2076); const sc = base('city', CITY, 9, { fog: [.74, .56, .42], top: [.26, .33, .48], sun: R.norm([.5, 1, .38]), sunC: [1.05, .82, .56], sky: [.5, .52, .6], gnd: [.36, .29, .24], fogD: 1 / 92 }, { big: true, low: isLow, ramps: RAMP, climbDefs: CLIMB, need: [7, 12] });
+  R.reseed(2076); const sc = base('city', CITY, 9, { fog: [.74, .56, .42], top: [.26, .33, .48], sun: R.norm([.5, 1, .38]), sunC: [1.05, .82, .56], sky: [.5, .52, .6], gnd: [.36, .29, .24], fogD: 1 / 92 }, { big: true, cycle: .12, low: isLow, ramps: RAMP, climbDefs: CLIMB, need: [7, 12] });
   const G0 = new Geo(), g = new Geo(), C = sc.cell, at = (c, r) => sc.xz(c, r);
   const hc = at(9.5, 9.6); sc.hill = (x, z) => { const d = Math.hypot(x - hc.x, z - hc.z) / 18; return d < 1 ? 4 * (.5 + .5 * Math.cos(d * Math.PI)) : 0; };
   const la = at(14, 3), lb = at(17, 5), L = sc.lake = { x0: la.x - C / 2, x1: lb.x + C / 2, z0: la.z - C / 2, z1: lb.z + C / 2, y: LAKE }; L.at = (x, z) => -1 + (BED + 1) * Math.max(0, Math.min(1, Math.min(x - L.x0, L.x1 - x, z - L.z0, L.z1 - z) / 6));
@@ -161,6 +162,7 @@ SCENES.arena = () => {
   sc.pools = []; for (let i = 0; i < 9; i++) { const a = i * .7 + .35, d = 29 + rs() * 4; sc.pools.push({ x: Math.sin(a) * d, z: Math.cos(a) * d, s: 2.4 + rs() * 1.6 }); }
   return finish(sc, G0, g);
 };
+window.KIT = { base, tree, fern, car, lamp, heap, heapAt, satellite, building, climbWall, vines, skirt, patch, finish, footprints, gateway, dish, mushroom, pickc, LOW, LAKE, BED, ARENA, VAULT }; // for scenes2.js, which builds worlds 4 to 6
 const lampTower = (g, x, z) => { g.tube('metal', [[x, 0, z, .4], [x, 20, z, .3]], 6, [.4, .4, .4]); g.at(chain(tr(x, 19, z), ry(Math.atan2(-x, -z)), rx(.3)), g => { g.box('metal', 0, 0, 0, 5, 2.6, .4, [.35, .35, .35], 2); for (let i = -2; i <= 2; i++) for (const y of [.4, 1.5]) g.box('plain', i * .95, y, .22, .7, .7, .1, rs() < .5 ? glow([.9, 1, .75]) : [.2, .2, .2], 1); }); };
 /* ---------- the secret room under the city ---------- */
 SCENES.vault = () => room('vault', false);
@@ -233,7 +235,7 @@ function gateway(sc, g, G0, col) { const C = sc.cell, d = sc.marks.V[0]; sc.door
   G0.quad('grass', [-C, .01, sc.gate.z + C / 2], [C, .01, sc.gate.z + C / 2], [C, .01, sc.gate.z - C / 2], [-C, .01, sc.gate.z - C / 2], [.22, .28, .16], 2, 1, [0, 1, 0]); }
 function footprints(sc, pts) { sc.prints = []; const way = pts.map(p => sc.xz(...p)); let sd = 1; for (let i = 0; i < way.length - 1; i++) { const a = way[i], b = way[i + 1], L = Math.hypot(b.x - a.x, b.z - a.z), dx = (b.x - a.x) / L, dz = (b.z - a.z) / L; for (let q = 0; q < L; q += 2.1) { sd = -sd; sc.prints.push({ x: a.x + dx * q + dz * sd * .6, z: a.z + dz * q - dx * sd * .6, a: Math.atan2(dx, dz) }); } } }
 SCENES.jungle = () => {
-  R.reseed(4242); const sc = base('jungle', JUNGLE, 9, { fog: [.36, .52, .4], top: [.12, .3, .34], sun: R.norm([-.42, 1, .3]), sunC: [1, .98, .66], sky: [.42, .56, .5], gnd: [.2, .27, .16], fogD: 1 / 84 }, { big: true, jungle: true, low: jLow, ramps: JRAMP, climbDefs: JCLIMB, need: [8, 14] });
+  R.reseed(4242); const sc = base('jungle', JUNGLE, 9, { fog: [.36, .52, .4], top: [.12, .3, .34], sun: R.norm([-.42, 1, .3]), sunC: [1, .98, .66], sky: [.42, .56, .5], gnd: [.2, .27, .16], fogD: 1 / 84 }, { big: true, cycle: .3, jungle: true, low: jLow, ramps: JRAMP, climbDefs: JCLIMB, need: [8, 14] });
   const G0 = new Geo(), g = new Geo(), C = sc.cell, h = C / 2, at = (c, r) => sc.xz(c, r);
   const la = at(5, 9), lb = at(14, 10), L = sc.lake = { x0: la.x - h, x1: lb.x + h, z0: la.z - h, z1: lb.z + h, y: LAKE }; L.at = (x, z) => -1 + (BED + 1) * Math.max(0, Math.min(1, Math.min(x - L.x0, L.x1 - x, z - L.z0, L.z1 - z) / 6));
   sc.pits = [[6, 14], [13, 6], [18, 12], [1, 11], [10, 4]].map(([c, r]) => ({ ...at(c, r), c, r, r0: r, r: 3.2, open: false }));

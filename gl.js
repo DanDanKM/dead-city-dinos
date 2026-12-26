@@ -45,7 +45,7 @@ function prog(vs, fs) {
   return { p, u };
 }
 const NL = 4;
-const solid = prog(`
+const solidVS = `
 attribute vec3 aP, aN, aC; attribute vec2 aU;
 uniform mat4 uVP, uM; uniform vec4 uBend; uniform highp vec3 uSun; uniform highp float uShadow; uniform float uPl;
 varying vec3 vN, vC, vW; varying vec2 vU;
@@ -55,14 +55,15 @@ void main() {
   vec4 w = uM * vec4(p, 1.); vN = (uM * vec4(aN, 0.)).xyz; vC = aC; vU = aU;
   if (uShadow > .5) { w.xyz -= uSun * (max(0., w.y - uPl) / uSun.y); w.y = uPl + .05; } // uPl: the height of the ground below
   vW = w.xyz; gl_Position = uVP * w;
-}`, `
+}`, solidFS = `
 varying vec3 vN, vC, vW; varying vec2 vU;
 uniform sampler2D uT; uniform vec3 uSun, uSunC, uSky, uGnd, uFog, uEye, uGlow, uRim; uniform vec4 uTint, uLP[${NL}]; uniform vec3 uLC[${NL}];
-uniform float uFogD, uShadow, uCut, uIn; uniform vec3 uHero;
+uniform float uFogD, uShadow, uCut, uIn, uNV; uniform vec3 uHero, uSC; uniform vec4 uSP, uSD; // uSP, uSD, uSC: the torch (where, how far; which way, how wide; its colour). uNV: night goggles
 float grain() { vec2 p = floor(mod(gl_FragCoord.xy, 4.)), q = floor(p / 2.), r = p - 2. * q; return (4. * mod(2. * r.x + 3. * r.y, 4.) + mod(2. * q.x + 3. * q.y, 4.) + .5) / 16.; }
 void main() {
   float d = distance(vW, uEye), f = 1. - exp(-pow(d * uFogD, 2.));
   if (uShadow > .5) { gl_FragColor = vec4(.03, .02, .06, .42 * (1. - f)); return; }
+#ifdef CUT
   if (uCut > .5 && (uCut < 2.5 || vW.y > uHero.y - 1.)) { // nothing may hide the rider: uCut 1 = buildings, 2 = creatures, 3 = the ground (only ramps and hills higher than the rider)
     if (uCut == 2.) { if (smoothstep(2.5, 5., d) < grain()) discard; }
     else {
@@ -71,38 +72,62 @@ void main() {
       if (t < L - 1.6 && smoothstep(.75, 1.1, length(vW - uEye - a * t) / mix(.7 + 3. * t / L, 26., uIn * uIn)) < grain()) discard; // a soft round window in anything between
     }
   }
+#endif
   vec3 c;
   if (vC.r >= 1.99) c = (vC - 2.) * 1.15; // colours stored +2 glow by themselves (eyes, lamps, screens)
   else {
     vec3 n = normalize(vN), v3 = normalize(uEye - vW); float ch = uCut == 1. || uCut == 3. ? 0. : 1., s = dot(n, uSun); // creatures and people get softer light and a gentle shine
     vec3 l = mix(uGnd, uSky, n.y * .5 + .5) + uSunC * max(mix(s, s * .72 + .28, ch), 0.);
     for (int i = 0; i < ${NL}; i++) { vec3 v = uLP[i].xyz - vW; l += uLC[i] * max(dot(n, normalize(v)) * .6 + .4, 0.) / (1. + dot(v, v) * uLP[i].w); }
+    if (uSC.r > 0.) { vec3 v = vW - uSP.xyz; float D = length(v), k = dot(v / D, uSD.xyz); l += uSC * smoothstep(uSD.w, uSD.w + (1. - uSD.w) * .55, k) * (.35 + .65 * max(dot(n, -v / D), 0.)) / (1. + D * D * uSP.w); }
     c = texture2D(uT, vU).rgb * 2. * vC * uTint.rgb * l;
     float e = 1. - abs(dot(n, v3)); c += uRim * pow(e, 2.5);
     c += ch * (uSunC * .16 * pow(max(dot(n, normalize(uSun + v3)), 0.), 26.) + uSky * .16 * e * e * e);
   }
   c += uGlow;
-  gl_FragColor = vec4(mix(c, uFog, f), uTint.a);
-}`);
+  c = mix(c, uFog, f); if (uNV > 0.) c = mix(c, vec3(.1, 1., .38) * pow(max(dot(c, vec3(.4, .5, .3)), 0.), .72) * 1.25, uNV);
+  gl_FragColor = vec4(c, uTint.a);
+}`;
+/* two versions of the same paint: "discard" stops an iPad from skipping hidden pixels, so only the few things that may need to turn see-through use the second one */
+const solid = prog(solidVS, solidFS), solidCut = prog(solidVS, '#define CUT\n' + solidFS);
 const skyP = prog(`attribute vec3 aP; varying vec2 v; void main() { v = aP.xy; gl_Position = vec4(aP.xy, .9999, 1.); }`, `
-varying vec2 v; uniform vec3 uR, uU, uF, uSun, uFog, uTop; uniform float uTime, uDead;
+varying vec2 v; uniform vec3 uR, uU, uF, uSun, uFog, uTop; uniform float uTime, uDead, uNight, uNV;
 float h(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
 float ns(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+/* something round in the sky: xy = where on its face, z = how far that bit bulges out, w = 0 in the middle and 1 at the edge */
+vec4 ball(vec3 d, vec3 e, float s) { vec3 r = normalize(cross(vec3(0, 1, 0), e)), u = cross(e, r); vec2 p = vec2(dot(d, r), dot(d, u)) / s; float L = length(p); return vec4(p, sqrt(max(0., 1. - L * L)), dot(d, e) > 0. ? L : 9.); }
+/* the Earth, blue and green and cloudy. dry = how much of it is still brown and sick */
+vec3 earth(vec4 q, float dry) { vec2 p = q.xy; float zz = q.z, m = ns(p * 2.6 / (.4 + zz) + vec2(uTime * .01, 4.)) + .5 * ns(p * 7. + vec2(uTime * .01, 9.)), w = ns(p * vec2(4., 9.) + vec2(uTime * .02, 1.)); vec3 g = mix(vec3(.05, .2, .5), mix(vec3(.16, .46, .14), vec3(.42, .34, .16), dry), smoothstep(.72, .8, m)); g = mix(g, vec3(.9), smoothstep(.62, .85, w) * .7); return g * (.12 + 1.1 * max(0., dot(vec3(p, zz), normalize(vec3(.6, .5, .6))))); }
+/* old rockets and satellites, tangled into a lump with blinking lights */
+vec3 junk(vec4 q) { vec2 g = q.xy * 7., i = floor(g), f = fract(g); float n = h(i), l = step(.93, h(i + 5.)) * smoothstep(.3, .05, length(f - .5)) * step(0., sin(uTime * 2.5 + n * 40.)); return vec3(.42, .44, .48) * (.35 + .8 * n) * smoothstep(.0, .12, min(f.x, f.y)) * (.2 + max(0., dot(q.xyz, vec3(.55, .45, .6)))) + vec3(1., .25, .1) * l * 1.4; }
+float starry(vec3 d) { vec2 q = vec2(atan(d.x, d.z) * 34., asin(d.y) * 34.), i = floor(q); float n = h(i); return n > .8 ? smoothstep(.16, .0, length(fract(q) - .3 - .4 * vec2(h(i + 7.), h(i + 3.)))) * (.55 + .45 * sin(uTime * 2. + n * 90.)) : 0.; }
 void main() {
   vec3 d = normalize(uF + uR * v.x + uU * v.y); float y = d.y, s = max(dot(d, uSun), 0.);
   vec3 c = mix(uFog, uTop, smoothstep(0., .55, y));
-  c += vec3(1., .55, .25) * (pow(s, 6.) * .3 + pow(s, 90.) * .7);
-  if (uDead > 1.5) { // out in space: stars, and the Earth
-    c = mix(uFog, uTop, smoothstep(-.1, .5, y)); vec2 q = vec2(atan(d.x, d.z) * 34., asin(y) * 34.), i = floor(q); float n = h(i); if (n > .8) c += vec3(.8, .9, 1.) * smoothstep(.16, .0, length(fract(q) - .3 - .4 * vec2(h(i + 7.), h(i + 3.)))) * (.55 + .45 * sin(uTime * 2. + n * 90.));
-    vec3 e = normalize(vec3(-.42, .5, -.8)), r = normalize(cross(vec3(0, 1, 0), e)), u = cross(e, r); vec2 p = vec2(dot(d, r), dot(d, u)) / .3; float L = length(p);
-    if (dot(d, e) > 0.) { c += vec3(.2, .5, 1.) * smoothstep(1.35, .98, L) * .45; if (L < 1.) { float zz = sqrt(1. - L * L), m = ns(p * 2.6 / (.4 + zz) + vec2(uTime * .01, 4.)) + .5 * ns(p * 7. + vec2(uTime * .01, 9.)), w = ns(p * vec2(4., 9.) + vec2(uTime * .02, 1.)); vec3 g = mix(vec3(.05, .2, .5), vec3(.42, .34, .16), smoothstep(.72, .8, m)); g = mix(g, vec3(.9), smoothstep(.62, .85, w) * .7); c = g * (.12 + 1.1 * max(0., dot(vec3(p, zz), normalize(vec3(.6, .5, .6))))); } }
+  c += vec3(1., .55, .25) * (pow(s, 6.) * .3 + pow(s, 90.) * .7) * (1. - uNight);
+  if (uDead < .5 && y > -.02) { // three moons (one is much too blue, one is much too square), two planets and the stars. By day they are only faint
+    float up = smoothstep(-.02, .12, y), k = (.13 + .87 * uNight) * up;
+    c += up * uNight * (vec3(.8, .9, 1.) * starry(d) + vec3(.3, .26, .5) * .5 * smoothstep(.35, .0, abs(dot(d, normalize(vec3(.6, .5, .62))))) * ns(d.xz * 5. + d.y * 3.));
+    vec4 a = ball(d, normalize(vec3(-.55, .5, -.67)), .15); if (a.w < 1.) { float m = ns(a.xy * 3.) * .5 + ns(a.xy * 8.) * .3; c = mix(c, vec3(1., .95, .82) * (.5 + .75 * smoothstep(.2, .6, m)) * (.3 + .8 * max(0., dot(a.xyz, vec3(.4, .3, .86)))), k); } c += vec3(.5, .55, .7) * smoothstep(2.6, 1., a.w) * .3 * step(1., a.w) * uNight * up;
+    a = ball(d, normalize(vec3(.12, .4, -.9)), .055); if (a.w < 1.) c = mix(c, earth(a, .5) * 1.5, k); else c += vec3(.2, .5, 1.) * smoothstep(1.7, 1., a.w) * .5 * uNight * up;
+    a = ball(d, normalize(vec3(.72, .55, -.32)), .075); if (a.w < .92 + .08 * h(floor(vec2(atan(a.y, a.x) * 5., 2.)))) c = mix(c, junk(a) * 1.5, k);
+    a = ball(d, normalize(vec3(-.8, .3, .45)), .022); if (a.w < 1.) c = mix(c, vec3(1., .62, .3) * (.7 + .3 * sin(a.y * 9.)), uNight * up); if (abs(a.y + a.x * .3) < .22 && a.w < 2.1 && a.w > 1.25) c += vec3(1., .8, .5) * .5 * uNight * up;
+    a = ball(d, normalize(vec3(.3, .62, .6)), .014); if (a.w < 1.) c = mix(c, vec3(1., .35, .25), uNight * up);
   }
-  if (uDead < 1.5 && y > .02) { vec2 q = d.xz / (y + .12); float n = ns(q * 1.3 + uTime * .02) * .6 + ns(q * 3.1 - uTime * .03) * .3; c = mix(c, uFog * .62, smoothstep(.42, .8, n) * .55 * smoothstep(.02, .2, y)); }
+  if (uDead > 2.5) { // from the starship: home at last, filling half the sky, with fifty years of junk around it
+    c = mix(uFog, uTop, smoothstep(-.1, .5, y)) + vec3(.8, .9, 1.) * starry(d); vec4 a = ball(d, normalize(vec3(.1, .42, -.9)), .52); c += vec3(.2, .5, 1.) * smoothstep(1.25, .98, a.w) * .5; if (a.w < 1.) c = earth(a, .1) * 1.15;
+    vec2 q = vec2(a.x + a.y * .3, a.y - a.x * .3) * vec2(1., 4.6); float L = length(q); if (L > 1.25 && L < 1.75 && (a.w > 1. || a.y < a.x * .3) && a.w < 8.) { vec2 g = vec2(atan(q.y, q.x) * 26. + uTime * .1, L * 14.); float n = h(floor(g)); if (n > .55) c = mix(c, vec3(.75, .74, .7) * (.4 + n * .7), smoothstep(.45, .2, length(fract(g) - .5))); }
+  } else if (uDead > 1.5) { // out in space: stars, and the Earth
+    c = mix(uFog, uTop, smoothstep(-.1, .5, y)) + vec3(.8, .9, 1.) * starry(d);
+    vec4 a = ball(d, normalize(vec3(-.42, .5, -.8)), .3); c += vec3(.2, .5, 1.) * smoothstep(1.35, .98, a.w) * .45; if (a.w < 1.) c = earth(a, 1.);
+  }
+  if (uDead < 1.5 && y > .02 && uNight < .9) { vec2 q = d.xz / (y + .12); float n = ns(q * 1.3 + uTime * .02) * .6 + ns(q * 3.1 - uTime * .03) * .3; c = mix(c, uFog * .62, smoothstep(.42, .8, n) * .55 * smoothstep(.02, .2, y) * (1. - uNight)); }
   float a = atan(d.x, d.z) * 22., b = floor(a), e = .05 + .13 * h(vec2(b, 3.)) * step(.25, h(vec2(b, 9.)));
   e -= .03 * h(vec2(floor(a * 4.), 5.)); // broken rooftops far away
   if (uDead < .5 && y < e) c = mix(uFog, uFog * .66, .8);
   vec3 o = normalize(vec3(.45, .52, -.8)); float k = distance(d, o); // ORBIT, watching
   if (uDead < .5) { c += vec3(1., .1, .05) * (smoothstep(.02, .008, k) * (.6 + .4 * sin(uTime * 3.)) + .25 * smoothstep(.16, 0., k)); c += vec3(.8, .2, .1) * smoothstep(.006, .0, abs(k - .045)) * .8; }
+  if (uNV > 0.) c = mix(c, vec3(.1, 1., .38) * dot(c, vec3(.4, .5, .3)), uNV);
   gl_FragColor = vec4(c, 1.);
 }`);
 const partP = prog(`attribute vec3 aP; attribute vec2 aU; attribute vec4 aC; uniform mat4 uVP; varying vec2 vU; varying vec4 vC; void main() { vU = aU; vC = aC; gl_Position = uVP * vec4(aP, 1.); }`,
@@ -150,6 +175,7 @@ const PT = tex(256, (g, n) => { const h = n / 2; g.clearRect(0, 0, n, n);
 R.glow = c => [c[0] + 2, c[1] + 2, c[2] + 2];
 R.mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 R.hex = h => [1, 3, 5].map(i => Math.pow(parseInt(h.substr(i, 2), 16) / 255, 1.5));
+const upload = v => { const parts = []; v.forEach((a, mat) => { if (!a.length) return; const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(a), gl.STATIC_DRAW); parts.push({ mat, buf, n: a.length / 11 }); }); return { parts }; };
 class Geo {
   constructor() { this.v = R.MATS.map(() => []); this.m = null; }
   at(m, fn) { const o = this.m; this.m = o ? M.mul(o, m) : m; fn(this); this.m = o; return this; }
@@ -177,7 +203,10 @@ class Geo {
   /* like box, with soft round edges: for bags, packs and guns */
   rbox(mat, x, y, z, w, h, d, col, r = .25) { const e = Math.min(w, h, d) * r, a = w / 2, b = h / 2, c = d / 2, Y = y + b, q = .38; return this.loft(mat, [[x, Y, z - c, .001, .001, q], [x, Y, z - c, a - e, b - e, q], [x, Y, z - c + e * .3, a - e * .3, b - e * .3, q], [x, Y, z - c + e, a, b, q], [x, Y, z + c - e, a, b, q], [x, Y, z + c - e * .3, a - e * .3, b - e * .3, q], [x, Y, z + c, a - e, b - e, q], [x, Y, z + c, .001, .001, q]], 20, col, 1); }
   cone(mat, x, y, z, r, h, col, seg = 6) { return this.loft(mat, [[x, y, z, r], [x, y + h, z, .01]], seg, col, 1); }
-  done() { const parts = []; this.v.forEach((a, mat) => { if (!a.length) return; const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(a), gl.STATIC_DRAW); parts.push({ mat, buf, n: a.length / 11 }); }); this.v = null; return { parts }; }
+  done() { const m = upload(this.v); this.v = null; return m; }
+  /* a whole world cut into square tiles, so only what the camera can see gets drawn */
+  tiles(size) { const T = new Map(); this.v.forEach((a, mat) => { for (let i = 0; i < a.length; i += 33) { const k = Math.floor((a[i] + a[i + 11] + a[i + 22]) / 3 / size) + ',' + Math.floor((a[i + 2] + a[i + 13] + a[i + 24]) / 3 / size); let t = T.get(k); if (!t) T.set(k, t = R.MATS.map(() => [])); const o = t[mat]; for (let j = 0; j < 33; j++) o.push(a[i + j]); } }); this.v = null;
+    return [...T.values()].map(v => { const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const a of v) for (let i = 0; i < a.length; i += 11) for (let j = 0; j < 3; j++) { lo[j] = Math.min(lo[j], a[i + j]); hi[j] = Math.max(hi[j], a[i + j]); } const m = upload(v); m.c = lo.map((q, j) => (q + hi[j]) / 2); m.r = Math.hypot(...lo.map((q, j) => (hi[j] - q) / 2)); m.top = hi[1]; return m; }); }
 }
 R.Geo = Geo; R.mesh = fn => { const g = new Geo(); fn(g); return g.done(); };
 
@@ -188,14 +217,21 @@ const MAXP = 1400, pd = new Float32Array(MAXP * 6 * 9), pBuf = gl.createBuffer()
 let q = [], ghosts = [], lights = [], puffs = [], cam = null, env = null;
 R.begin = (eye, at, fov, e) => {
   const f = norm(sub(at, eye)), r = norm(cross(f, [0, 1, 0])), u = cross(r, f), V = [r[0],u[0],-f[0],0, r[1],u[1],-f[1],0, r[2],u[2],-f[2],0, -dot(r,eye),-dot(u,eye),dot(f,eye),1];
-  cam = R.cam = { eye, f, r, u, t: Math.tan(fov / 2), VP: M.mul(M.persp(fov, RW / RH, .3, 260), V) }; env = e; q = []; ghosts = []; lights = []; puffs = [];
+  R.torch = null; R.goggles = 0; cam = R.cam = { eye, f, r, u, t: Math.tan(fov / 2), VP: M.mul(M.persp(fov, RW / RH, .3, 260), V) }; env = e; q = []; ghosts = []; lights = []; puffs = [];
 };
+/* can the camera see any of this ball? (behind, off to the side, or lost in the fog = no) */
+R.sees = (c, r, fog = true) => { const d = sub(c, cam.eye), z = dot(d, cam.f); if (z < -r) return false; if (fog && Math.hypot(d[0], d[1], d[2]) - r > 2.5 / env.fogD) return false; const h = cam.t, w = h * RW / RH, x = Math.abs(dot(d, cam.r)), y = Math.abs(dot(d, cam.u)); return x - z * w < r * Math.hypot(1, w) && y - z * h < r * Math.hypot(1, h); };
+/* the tiles of a world, nearest first. A tile's shadow falls to one side, so it counts as a bit bigger than it is */
+R.world = (tiles, o) => { const L = []; for (const t of tiles) { const e = t.c, big = o && o.noShadow ? t.r : t.r + Math.min(9, t.top); if (R.sees(e, big)) L.push([Math.hypot(e[0] - cam.eye[0], e[2] - cam.eye[2]), t]); } L.sort((a, b) => a[0] - b[0]); for (const [, t] of L) R.draw(t, null, o); };
 R.draw = (mesh, m, o) => { (o && o.a < 1 ? ghosts : q).push({ mesh, m, o: o || NOOPT, pl: R.plane, cut: R.cut }); };
 R.cut = 0; // what is being drawn: 1 = scenery, 2 = creatures, 0 = everything else (see uCut). R.hero = the rider's middle, R.inside = how far the camera has gone into a wall, 0 to 1
-R.hero = [0, 0, 0]; R.inside = 0;
+R.hero = [0, 0, 0]; R.inside = 0; R.torch = null; R.goggles = 0; // the torch: { p: where, d: which way, w: how wide (cosine), r: how far, c: colour }. Both are set again every frame, after R.begin
 /* call once a frame with the time it took: a device that can't keep up gets a slightly less sharp picture, never a jerky one */
-let slow = 0, frames = 0, late = 0; R.pace = ms => { if (ms > 100 || document.hidden) return; frames++; slow += ms; if (frames < 90) return; const a = slow / frames; frames = slow = 0; late = a > 21 ? late + 1 : 0; if (late > 2 && RW > 896) { late = 0; sized(Math.max(896, Math.round(RW * .84 / 8) * 8)); cv.width = RW; cv.height = RH; } };
+let slow = 0, frames = 0, late = 0; R.ms = 16; R.pace = ms => { if (ms > 100 || document.hidden) return; frames++; slow += ms; if (frames < 60) return; const a = R.ms = slow / frames; frames = slow = 0; late = a > 19.5 ? late + 1 : Math.max(0, late - .5); if (late >= 2 && RW > 832) { late = 0; sized(Math.max(832, Math.round(RW * .86 / 8) * 8)); cv.width = RW; cv.height = RH; } };
 R.plane = 0; // set to the floor height under a thing before drawing it, so its shadow lands there
+/* could this thing be between the camera and the rider? Only then does it need the see-through paint */
+const mayHide = d => { if (!d.cut) return false; const e = cam.eye, h = R.hero, a = d.mesh.c, r = d.mesh.r; if (d.cut === 2) return Math.hypot(d.m[12] - e[0], d.m[13] - e[1], d.m[14] - e[2]) < 16; if (!a) return true; if (R.inside > .02) return Math.hypot(a[0] - e[0], a[1] - e[1], a[2] - e[2]) < r + 28;
+  const v = sub(h, e), w = sub(a, e), t = Math.max(0, Math.min(1, dot(w, v) / dot(v, v))); return Math.hypot(w[0] - v[0] * t, w[1] - v[1] * t, w[2] - v[2] * t) < r + 5; };
 const NOOPT = {}, ID = M.id(), W3 = [1, 1, 1], Z3 = [0, 0, 0], NB = [0, 0, -1e3, 1e3];
 R.light = (x, y, z, c, r = 8) => { const d = Math.hypot(x - cam.eye[0], z - cam.eye[2]); lights.push({ x, y, z, c, k: 6 / (r * r), d }); };
 /* a camera-facing sprite (add = glowing), or one lying flat on the ground. kind: 0 puff, 1 ring, 2 footprint, 3 cross */
@@ -204,8 +240,8 @@ R.flat = (kind, x, z, s, c, a, rot = 0, y = .09) => { if (puffs.length < MAXP) p
 /* where a point lands on the 2D game canvas; null if behind the camera */
 R.project = (x, y, z) => { const p = M.pt(cam.VP, x, y, z); return p[3] < .3 ? null : { x: (p[0] / p[3] * .5 + .5) * G.W, y: (.5 - p[1] / p[3] * .5) * G.H, d: p[3] }; };
 R.ray = (px, py) => { const x = (px / G.W * 2 - 1) * cam.t * RW / RH, y = (1 - py / G.H * 2) * cam.t; return norm([0, 1, 2].map(i => cam.f[i] + cam.r[i] * x + cam.u[i] * y)); };
-function mesh(d) {
-  const o = d.o, u = solid.u; gl.uniformMatrix4fv(u.uM, false, d.m || ID); gl.uniform4fv(u.uBend, o.bend || NB); gl.uniform1f(u.uPl, d.pl); gl.uniform1f(u.uCut, d.cut || 0);
+function mesh(d, P = solid) {
+  const o = d.o, u = P.u; gl.uniformMatrix4fv(u.uM, false, d.m || ID); gl.uniform4fv(u.uBend, o.bend || NB); gl.uniform1f(u.uPl, d.pl); gl.uniform1f(u.uCut, d.cut || 0);
   const t = o.tint || W3; gl.uniform4f(u.uTint, t[0], t[1], t[2], o.a ?? 1); gl.uniform3fv(u.uGlow, o.glow || Z3); gl.uniform3fv(u.uRim, o.rim || Z3);
   for (const p of d.mesh.parts) { gl.bindTexture(gl.TEXTURE_2D, TEX[p.mat]); gl.bindBuffer(gl.ARRAY_BUFFER, p.buf);
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 44, 0); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 44, 12); gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 44, 24); gl.vertexAttribPointer(3, 3, gl.FLOAT, false, 44, 32); gl.drawArrays(gl.TRIANGLES, 0, p.n); }
@@ -215,14 +251,16 @@ R.end = time => {
   if (R.lost) return;
   gl.viewport(0, 0, cv.width, cv.height); gl.depthMask(true); gl.clearColor(...env.fog, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
   gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
-  let u = solid.u; gl.useProgram(solid.p); attrs(4);
+  attrs(4); lights.sort((a, b) => a.d - b.d); const lp = new Float32Array(NL * 4), lc = new Float32Array(NL * 3); lights.slice(0, NL).forEach((l, i) => { lp.set([l.x, l.y, l.z, l.k], i * 4); lc.set(l.c, i * 3); });
+  let u; for (const P of [solidCut, solid]) { u = P.u; gl.useProgram(P.p);
   gl.uniformMatrix4fv(u.uVP, false, cam.VP); gl.uniform3fv(u.uSun, env.sun); gl.uniform3fv(u.uSunC, env.sunC); gl.uniform3fv(u.uSky, env.sky); gl.uniform3fv(u.uGnd, env.gnd);
   gl.uniform3fv(u.uFog, env.fog); gl.uniform1f(u.uFogD, env.fogD); gl.uniform3fv(u.uEye, cam.eye); gl.uniform1f(u.uShadow, 0); gl.uniform3fv(u.uHero, R.hero); gl.uniform1f(u.uIn, R.inside);
-  lights.sort((a, b) => a.d - b.d); const lp = new Float32Array(NL * 4), lc = new Float32Array(NL * 3); lights.slice(0, NL).forEach((l, i) => { lp.set([l.x, l.y, l.z, l.k], i * 4); lc.set(l.c, i * 3); }); gl.uniform4fv(u.uLP, lp); gl.uniform3fv(u.uLC, lc);
-  for (const d of q) mesh(d);
+  gl.uniform4fv(u.uLP, lp); gl.uniform3fv(u.uLC, lc); const T = R.torch; gl.uniform1f(u.uNV, R.goggles); if (T) { gl.uniform4f(u.uSP, ...T.p, 9 / (T.r * T.r)); gl.uniform4f(u.uSD, ...T.d, T.w); } gl.uniform3fv(u.uSC, T ? T.c : Z3); }
+  const holes = []; for (const d of q) mayHide(d) ? holes.push(d) : mesh(d);
+  gl.useProgram(solidCut.p); for (const d of holes) mesh(d, solidCut);
   // sky, only where nothing was drawn
   gl.useProgram(skyP.p); attrs(1); gl.disableVertexAttribArray(1); u = skyP.u; const a = cam.t * RW / RH;
-  gl.uniform3fv(u.uF, cam.f); gl.uniform3fv(u.uR, cam.r.map(v => v * a)); gl.uniform3fv(u.uU, cam.u.map(v => v * cam.t)); gl.uniform3fv(u.uSun, env.sun); gl.uniform3fv(u.uFog, env.fog); gl.uniform3fv(u.uTop, env.top || env.fog); gl.uniform1f(u.uTime, time % 1000); gl.uniform1f(u.uDead, env.space ? 2 : env.indoor ? 1 : 0);
+  gl.uniform3fv(u.uF, cam.f); gl.uniform3fv(u.uR, cam.r.map(v => v * a)); gl.uniform3fv(u.uU, cam.u.map(v => v * cam.t)); gl.uniform3fv(u.uSun, env.sun); gl.uniform3fv(u.uFog, env.fog); gl.uniform3fv(u.uTop, env.top || env.fog); gl.uniform1f(u.uTime, time % 1000); gl.uniform1f(u.uDead, env.home ? 3 : env.space ? 2 : env.indoor ? 1 : 0); gl.uniform1f(u.uNight, env.night || 0); gl.uniform1f(u.uNV, R.goggles);
   gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
   // shadows: everything squashed onto the ground, each spot darkened once (stencil)
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);

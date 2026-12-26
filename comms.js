@@ -68,7 +68,7 @@ function shoot(who) {
   const c = CAST[who], out = []; for (const [o, b] of [[0, 0], [.5, 0], [1, 0], [0, 1]]) { const m = mesh(g => { head(g, c, o, b); c.extra(g, o); });
     R.begin([.12, .02, 3.05], [0, -.17, 0], .62, { fog: [.02, .13, .17], sun: R.norm([.6, .7, .9]), sunC: [.95, .9, .82], sky: [.85, .88, .92], gnd: [.62, .56, .55], fogD: .02, indoor: true }); R.light(-2, .5, -.6, [.2, 1.3, 1.6], 4);
     R.draw(m, chain(ry(-.2), rx(.02)), { rim: [.05, .22, .28] }); R.end(0); const k = document.createElement('canvas'); k.width = k.height = N; k.getContext('2d').drawImage(R.cv, (R.W - R.H) / 2, 0, R.H, R.H, 0, 0, N, N); out.push(k); m.parts.forEach(p => R.gl.deleteBuffer(p.buf)); }
-  return film[who] = out;
+  G.filmed = true; return film[who] = out;
 }
 G.whoSays = k => (C.who && C.who[k]) || 'tex';
 let show = 0, cur = 'tex', text = '', t = 0, blink = 2;

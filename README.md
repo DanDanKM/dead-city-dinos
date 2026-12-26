@@ -1,6 +1,6 @@
 # Dead City Dinos
 
-Ride Blaze. Save the city. Find out what happened! Felix's 3D dinosaur shooter and mystery, set in 2076. Built on the Croc Crossing engine with its own small 3D renderer. Play it at https://dandankm.github.io/dead-city-dinos/ The design and the plan for the next worlds are in `DESIGN.md`.
+Ride Blaze. Save the city. Find out what happened! Felix's 3D dinosaur shooter and mystery, set in 2076: six worlds and one story. Built on the Croc Crossing engine with its own small 3D renderer. Play it at https://dandankm.github.io/dead-city-dinos/ The public page is `about.html`. The design is in `DESIGN.md`.
 
 ## Play it on this PC
 ```powershell
@@ -12,12 +12,14 @@ Then open http://localhost:8771/ in Chrome or Edge.
 |---|---|---|
 | Ride | arrow keys or WASD | left thumb |
 | Look and aim up or down | mouse up or down (or I and K) | slide on the right side |
-| Shoot | space bar, or click a baddie | 🎯, or tap a baddie |
+| Shoot | space bar | hold 🎯 and slide to aim |
 | Fly | hold F | hold 🚀 |
 | Climb | ride straight at the thick green vines | the same |
 | Swim and dive | ride into the lake, hold C to dive | hold 🤿 |
 | Open a door | E | ✋ |
 | Change gun | 1, 2, 3 | tap the gun |
+| Quick run | Q | 💨 |
+| Torch | L | 🔦 |
 | Mega roar (after the secret room) | R | 📢 |
 
 ## Files
@@ -31,6 +33,10 @@ Then open http://localhost:8771/ in Chrome or Edge.
 | `sound.js` | made-up sound effects and music |
 | `modes/world.js` | the game: numbers for guns and baddies are at the top |
 | `modes/map.js` | the world picker |
+| `modes/beyond.js`, `modes/brains.js`, `modes/shop.js` | worlds 4 to 6, the door puzzles, the shop and museum |
+| `sky.js`, `scenes2.js`, `models2.js` | day and night, the newer places and creatures |
+| `about.html`, `press/` | the public game page and its pictures |
+| `tools/Make-Release.ps1` | makes the download packages in `release\` |
 | `engine.js` | shared engine: voices, profiles, settings, share, offline, levels |
 | `test/bot.js` | robot player: open `?test=1`, run `G.botStart({ who: 'Felix' })`, read `window.__bot`; `G.moves('Felix')` checks climbing, swimming, flying and doors |
 

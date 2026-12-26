@@ -11,6 +11,13 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <title>Dead City Dinos</title>
+<meta name="description" content="Ride Blaze the triceratops through six strange worlds and find out what really happened to the Earth. A free game with no ads and no sign-up.">
+<meta property="og:title" content="Dead City Dinos">
+<meta property="og:description" content="Ride Blaze through six strange worlds and find out what really happened. Free, no ads, no sign-up.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://dandankm.github.io/dead-city-dinos/">
+<meta property="og:image" content="https://dandankm.github.io/dead-city-dinos/press/banner.jpg">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&display=swap" rel="stylesheet">
 <style>
@@ -26,6 +33,8 @@
   #cardFace { display:block; margin:0 auto 6px; width:130px; height:130px; border-radius:16px; box-shadow:0 0 0 4px #5ff0d0, 0 0 22px #5ff0d088; }
   #stage { position:relative; }
   canvas { display:block; background:#000; }
+  #game { position:relative; background:transparent; }
+  #world3d { position:absolute; left:0; top:0; }
   body.easy canvas, body.easy button { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56'%3E%3Ctext x='4' y='46' font-size='44'%3E%F0%9F%91%86%3C/text%3E%3C/svg%3E") 22 4, pointer; } /* a big finger pointer for the littlest (space bar taps where it points) */
   #pad { display:flex; gap:18px; align-items:center; }
   #pad[data-kind=none] { display:none; }
@@ -147,11 +156,17 @@
 <script src="engine.js"></script>
 <script src="gl.js"></script>
 <script src="models.js"></script>
+<script src="models2.js"></script>
 <script src="scenes.js"></script>
+<script src="scenes2.js"></script>
 <script src="sound.js"></script>
 <script src="comms.js"></script>
 <script src="modes/map.js"></script>
+<script src="sky.js"></script>
 <script src="modes/world.js"></script>
+<script src="modes/beyond.js"></script>
+<script src="modes/brains.js"></script>
+<script src="modes/shop.js"></script>
 <script>
 document.getElementById("ack").textContent = CONTENT.game.ack || "";
 G.boot();

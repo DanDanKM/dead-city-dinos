@@ -3,3 +3,5 @@ local-lines.js
 # clips for local-only lines (see tools/voices.json localOnly)
 voice/local_*.mp3
 *.tmp
+# the download package and the trailer: made on this PC, uploaded by hand
+release/

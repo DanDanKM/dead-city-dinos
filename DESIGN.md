@@ -63,3 +63,23 @@ Approved by Dad on 26/12/2026. Felix's idea, for Felix (5) and Remi (3, easy lev
 - **Style.** Film-poster title cards for chapters and bosses, a tiny freeze on each hit that counts, streak words (WILD! RADICAL! DINO-MITE!) with bonus coins, and a secret: tap the game's name on the menu five times for an old video tape look.
 - **Ideas borrowed from:** Astro Bot (few, simple controls), Ghost of Tsushima (the world shows the way, not a menu).
 - Before Blaze learns to fly, the jet pack isn't there; it appears when it is earned.
+
+## Clearer, easier to steer (26 December 2026)
+- **Steering.** Turns sharper while moving, a quick run in short bursts (Q or the puff button), and the view pulls back when Blaze goes backwards. The target button works like a controller: hold it to shoot and slide to aim. Tapping the screen no longer shoots for the older players.
+- **Busy fights.** Baddies wait their turn, stand out from the background and show who is about to attack.
+- **Never stuck.** Roof edges and wall gaps push Blaze free. `test/stuck.js` and `test/drive.js` look for places to get stuck.
+- **Slower rewards.** Crates open the guns more slowly; levels are bought with coins in the shop (upgrades, armour, hats, museum). Treasure behind doors pops out and waits before Blaze picks it up.
+
+## Day, night and three more worlds (26 December 2026)
+- **Sky.** Days and nights, stars, planets and three moons. The torch is found in World 1, a brighter one is bought, and night goggles come in the sewers. Some creatures sleep at night and others hunt then.
+- **The plot.** A figure in a silver suit watches from World 1 on. World 4 (sewers): a time capsule from 2026. World 5 (glowing wasteland): the "aliens" are people, the dinosaurs are evolving fast, and the blue moon is Earth. World 6 (the starship): people and AI became one in 2026, the moons are made of old space junk, and we were the aliens. It ends with a question, then the way home.
+- **Dangers.** Falling space junk (with things from 50 years ago for the museum), green rain to shelter from, red barrels, warp pads, hiding gators, baddies that change shape.
+- **Puzzles.** Each new door has a thinking puzzle (`modes/brains.js`): pipes, putting creatures in order, and programming a robot. Bonus coins for no mistakes.
+- **Monsters.** King Croc, the Shape Shifter, and Shadow Blaze, who copies whatever you do until you surprise him.
+- **Powers.** Slow time (Y), a saucer beam (U) and a supernova (N).
+- **Where it lives.** `sky.js`, `scenes2.js`, `models2.js`, `modes/beyond.js`, `modes/brains.js`, `modes/shop.js`. They hook into `modes/world.js` through `G.X` and use its helpers through `G.K`.
+- **First monster made easier.** The Slime King throws fewer, slower blobs and sends one weak little slime at a time in his last stage.
+
+## Going public (26 December 2026)
+- `about.html` is the public game page, `press/` holds its pictures. `tools\Make-Release.ps1` makes the two downloads in `release\` (not in git): one for itch.io, one that runs from a folder on a PC with its voices packed in `voice-pack.js`.
+- First names only, no ages next to them, no location, no accounts for the children.
