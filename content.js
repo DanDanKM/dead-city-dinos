@@ -161,7 +161,7 @@ window.CONTENT = {
     "boss_1_b": "It's red hot! Cool it down with ice!",
     "boss_2_b": "Now it's frozen up! Melt it with lava!",
     "boss_jump_b": "Laser eyes! Get off the red marks!",
-    "boss_wave": "It's going to stomp! Fly! Fly! Fly!",
+    "boss_wave": "Fly, soldier! Stomp!",
     "boss_rain": "Rockets! Get off the red crosses!",
     "boss_win_b": "Yeeeehaw! Timber! Down goes the robot!",
     "no_secret_b": "The robot's down, but Orbit's still awake, kid. The other half of the key is hidden in that base. Go back and find it.",
@@ -170,6 +170,7 @@ window.CONTENT = {
     "end_3": "Y'all solved the mystery and saved the whole wide world! The Earth is wakin' up again, and it's all thanks to you!",
     "end_4": "Not bad, kid. Not bad at all. Best crew I ever rode with."
   },
+  "level": ["jax"],
   "who": {
     "lava": "sarge", "laser": "sarge", "falling_b": "sarge", "door_trap_b": "sarge", "boss_go_b": "sarge", "boss_0_b": "sarge", "boss_1_b": "sarge", "boss_2_b": "sarge", "boss_jump_b": "sarge", "boss_wave": "sarge", "boss_rain": "sarge", "end_2": "sarge",
     "clue_crane_b": "jax", "egg_b": "jax", "egg_all_b": "jax", "no_secret_b": "jax", "end_4": "jax",

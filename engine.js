@@ -153,17 +153,24 @@ async function pump() {
   dqBusy = false; pump();
 }
 /* some clips end with a second or two of silence: play only the spoken part (plus a breath), so lines follow on naturally */
-function trimClip(b) {
+function trimClip(b, k) {
   try { const d = b.getChannelData(0), sr = b.sampleRate; let s = 0, e = d.length - 1;
-    while (s < d.length && Math.abs(d[s]) < .01) s++; while (e > s && Math.abs(d[e]) < .01) e--;    const off = Math.max(0, s / sr - .05), end = Math.min(b.duration, e / sr + .2); if (end - off > .2) b._trim = [off, end - off]; } catch (x) {}
+    while (s < d.length && Math.abs(d[s]) < .01) s++; while (e > s && Math.abs(d[e]) < .01) e--;    const off = Math.max(0, s / sr - .05), end = Math.min(b.duration, e / sr + .2); if (end - off > .2) b._trim = [off, end - off]; if ((C.level || []).includes((C.who || {})[k])) levelClip(b, s, e); } catch (x) {}
   return b;
 }
+/* a character whose recordings came out quiet (content.js "level") is brought up to match the others; loud peaks are rounded off, not clipped */
+function levelClip(b, s, e) {
+  const d = b.getChannelData(0); let q = 0; for (let i = s; i <= e; i++) q += d[i] * d[i];
+  const up = Math.min(4, .175 / (Math.sqrt(q / (e - s + 1)) || 1)); if (up <= 1) return;
+  for (let c = 0; c < b.numberOfChannels; c++) { const x = b.getChannelData(c); for (let i = 0; i < x.length; i++) { const v = x[i] * up, a = Math.abs(v); x[i] = a <= .7 ? v : Math.sign(v) * (.7 + .28 * Math.tanh((a - .7) / .28)); } }
+}
+G.clipBuffer = k => haveReady.then(() => loadClip(k)); // for tests: the clip exactly as it is played
 function loadClip(k, hi = false) {
   if (!have.has(k) || !ctx()) return Promise.resolve(null);
   let p = bufs.get(k);
   if (hi) { hot.add(k); bump(k); }
   if (p) { bufs.delete(k); bufs.set(k, p); return p; } // most recently used moves to the back
-  p = fetchT(G.voiceUrl(k), 8000).then(r => r.ok ? r.arrayBuffer() : null).then(ab => ab ? decode(ab, 4000, hi, k) : null).then(b => b && trimClip(b)).catch(() => null)
+  p = fetchT(G.voiceUrl(k), 8000).then(r => r.ok ? r.arrayBuffer() : null).then(ab => ab ? decode(ab, 4000, hi, k) : null).then(b => b && trimClip(b, k)).catch(() => null)
     .then(b => { if (!b && bufs.get(k) === p) bufs.delete(k); return b; }); // a failed clip is tried again next time, not remembered as missing
   bufs.set(k, p);
   while (bufs.size > MAXBUFS) bufs.delete(bufs.keys().next().value);
