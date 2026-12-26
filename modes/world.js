@@ -21,13 +21,23 @@ const found = (w = S ? S.world : 'city') => { const P = G.prog; P.guns = P.guns 
 const talk = (k, gap = 14, now = false) => { if (S.said[k] !== undefined && S.t - S.said[k] < gap) return false; if (!now && G.speaking()) return false; S.said[k] = S.t; now ? sayNow(k) : say(k); return true; };
 const toast = (s, col = '#ffe14d') => { S.toast = { s, col, t: 2.4 }; };
 
+/* ---------- skills: Blaze learns to climb, dive and fly as the game goes on ---------- */
+/* n: how many baddies to beat first (easy, normal). Flying has no number: it is the prize for beating the first monster. */
+const SKILL = [{ id: 'climb', ic: '🌿', n: [3, 5], pic: '🦕 ➜ 🌿⬆️', say: 'clue_climb' }, { id: 'dive', ic: '🤿', n: [6, 10], pic: '🦕 ➜ 🌊⬇️', say: 'clue_water' }, { id: 'fly', ic: '🚀', pic: '🦕 + 🚀 ➜ ☁️', say: 'tut_fly' }];
+const everyone = () => G.coop ? Object.values(G.coop) : [G.prog];
+const saveAll = () => { if (!G.coop) return G.saveProg(); const was = G.player; for (const n of Object.keys(G.coop)) { G.usePlayer(n); G.saveProg(); } G.usePlayer(was); };
+const can = id => (G.prog.skills || []).includes(id), nextSkill = () => SKILL.find(k => !can(k.id));
+function startSkills() { for (const q of everyone()) { q.skills = q.skills || []; q.beat = q.beat || 0; if (q.unlocked > 0 || (q.city && q.city.king)) q.skills = SKILL.map(k => k.id); } } // anyone past World 1 has them all
+function learn(k, done) { for (const q of everyone()) { q.skills = q.skills || []; if (!q.skills.includes(k.id)) q.skills.push(k.id); } saveAll(); S.fire = S.stick = null; S.held = {}; G.keys = {}; G.jingle(); sayNow(k.say); G.cardReplay = () => sayNow(k.say); S.P.cheer = 2; G.showCard(k.ic + ' ⭐', k.pic, '', '▶', done || (() => {})); }
+function skills() { const k = nextSkill(); if (k && k.n && S.sc.big && !S.over && !S.pad && G.prog.beat >= k.n[S.easy ? 0 : 1]) learn(k); }
+function locked(id) { if (S.t - (S.lockT ?? -9) < 5) return; S.lockT = S.t; const k = SKILL.find(k => k.id === id); G.fx('clink'); toast('🔒 ' + k.ic + '  🦖 ' + G.prog.beat + '/' + k.n[S.easy ? 0 : 1]); }
 /* ---------- starting ---------- */
 function start(run, step) {
   const easy = G.isEasy();
   S = { run, step, easy, world: run.level.id, guard: 0, shield: 1, herd: 1, stam: [], waves: [], webT: 0, t: 0, said: {}, hits: 0, kills: 0, need: 0, E: [], F: [], shots: [], bad: [], items: [], fx: [], rocks: [], rings: [], obj: [], shake: 0, gun: 0, cool: 0, roar: 1, cam: null, flash: 0,
     P: { x: 0, z: 0, yaw: PI, v: 0, turn: 0, ph: 0, hp: 6, max: 6, inv: 0, kick: 0, aim: 0, pitch: 0, rear: 0, cheer: 0, y: 0, vy: 0, on: true, wet: false, fly: 0, fuel: 1, climb: 0, look: 0, tilt: 0 }, held: {}, stick: null, fire: null, over: 0, idle: 0, path: null, pathT: 0 };
   S.buddy = G.player === 'Remi' ? 'Felix' : 'Remi';
-  found(); G.setPad('none'); load(step.map);
+  found(); startSkills(); G.setPad('none'); load(step.map);
   if (S.sc.big) { S.need = S.sc.need[easy ? 0 : 1]; sayNow('city_go'); }
   else { spawnKing(); sayNow('boss_go'); }
 }
@@ -63,7 +73,7 @@ function sees(a, b) { const L = dist(a, b), n = Math.ceil(L / 1.5), ya = (a.y ||
 const FLOAT = -1.9, TOP = 26;
 function ride(dt, f) {
   const p = S.P, s = S.sc, q = s.cr(p.x, p.z), lake = s.ch(q.c, q.r) === 'w', C2 = s.cell / 2, ox = s.cols * C2, oz = s.rows * C2, was = p.wet; p.wet = lake && p.y < -.8;
-  const step = p.wet && p.y > -3 ? 3.4 : 1.25, up = S.held.fly || S.keyFly, down = S.held.dive || S.keyDive; let hit = false;
+  const step = p.wet && p.y > -3 ? 3.4 : 1.25, up = can('fly') && (S.held.fly || S.keyFly), down = can('dive') && (S.held.dive || S.keyDive); let hit = false;
   const i0 = Math.floor((p.x + ox) / C2), j0 = Math.floor((p.z + oz) / C2);
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const X = (i0 + i) * C2 - ox, Z = (j0 + j) * C2 - oz, nx = clamp(p.x, X + .02, X + C2 - .02), nz = clamp(p.z, Z + .02, Z + C2 - .02); if (s.floor(nx, nz, p.y) <= p.y + step) continue; const dx = p.x - nx, dz = p.z - nz, d = Math.hypot(dx, dz); if (d >= 1.5) continue; hit = true; if (d > .03) { p.x = nx + dx / d * 1.5; p.z = nz + dz / d * 1.5; } else if (p.lx !== undefined) { p.x = p.lx; p.z = p.lz; } }
   const high = () => { let f = s.floor(p.x, p.z, p.y), c = false; if (p.y > -.5 && f < 1.5) for (const o of s.props) if (o.h < 2 && o.h > 1.2 && Math.hypot(p.x - o.x, p.z - o.z) < o.r + .5) c = true; if (c && !p.car && p.on) { G.fx('clink'); smoke(p.x, 1, p.z, 3); } p.car = c; return c ? 1.5 : f; }; // Blaze stomps right over cars
@@ -71,7 +81,8 @@ function ride(dt, f) {
   let fl = high(); if (fl <= p.y + step + .3) { p.lx = p.x; p.lz = p.z; }
   const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw), v = s.climbs.find(k => { const a = (p.x - k.x) * k.nx + (p.z - k.z) * k.nz, b = Math.abs((p.x - k.x) * k.nz + (p.z - k.z) * k.nx); return a > -1 && a < 2.3 && b < 4 && p.y < k.h - .4 && -(fx * k.nx + fz * k.nz) > .45; });
   const wasClimb = p.climb; p.climb = 0; p.fly = 0; S.warp = 0;
-  if (v && (f > .1 || up)) { p.climb = 1; p.vy = 6.5; p.yaw += wrap(Math.atan2(-v.nx, -v.nz) - p.yaw) * dt * 4; p.y += p.vy * dt; if (p.y >= v.h - 1.2) { p.y = v.h; p.vy = 0; p.x -= v.nx * 2; p.z -= v.nz * 2; p.on = true; } if (Math.floor(S.t * 5) !== S.cl) { S.cl = Math.floor(S.t * 5); G.fx('step'); burst(p.x + fx * 1.6, p.y + 1, p.z + fz * 1.6, 2, [.3, .7, .15], 3, { add: false, life: .5 }); } if (!wasClimb) p.on = false; }
+  if (v && f > .1 && !can('climb') && p.y < 2) locked('climb');
+  if (v && can('climb') && (f > .1 || up)) { p.climb = 1; p.vy = 6.5; p.yaw += wrap(Math.atan2(-v.nx, -v.nz) - p.yaw) * dt * 4; p.y += p.vy * dt; if (p.y >= v.h - 1.2) { p.y = v.h; p.vy = 0; p.x -= v.nx * 2; p.z -= v.nz * 2; p.on = true; } if (Math.floor(S.t * 5) !== S.cl) { S.cl = Math.floor(S.t * 5); G.fx('step'); burst(p.x + fx * 1.6, p.y + 1, p.z + fz * 1.6, 2, [.3, .7, .15], 3, { add: false, life: .5 }); } if (!wasClimb) p.on = false; }
   else if (up && !p.dry && !(p.fuel <= 0)) { p.fly = 1; if (!S.easy) { p.fuel -= dt / 7; if (p.fuel <= 0) { p.fuel = 0; p.dry = true; } } p.vy += ((p.wet ? 7 : 8.5) - p.vy) * Math.min(1, dt * 4); if (Math.floor(S.t * 9) !== S.jet) { S.jet = Math.floor(S.t * 9); G.fx('jet'); } S.flew = (S.flew || 0) + dt; }
   else if (p.wet) p.vy += ((down ? -5.5 : clamp((FLOAT - p.y) * 2.4, -5, 4.5)) - p.vy) * Math.min(1, dt * 4);
   else p.vy = Math.max(p.vy - 24 * dt, down ? -14 : -7.5); // always a soft landing
@@ -153,7 +164,7 @@ function hurt(e, gun, dmg) {
 function kill(e, gun) {
   e.dead = true; const y = e.y + e.k.h * .5; G.fx(gun === 1 ? 'smash' : e.type === 'slime' ? 'splat' : 'boom'); burst(e.x, y, e.z, 26, gun === 1 ? [.5, .9, 1] : gun === 2 ? [1, .45, .1] : [1, .85, .4], 9, { s0: .7 }); smoke(e.x, y - e.k.h * .2, e.z, 8, [.5, .45, .4], e.k.r * 1.6); shake(e.k.big ? .7 : .2, e.x, e.z);
   for (let i = 0; i < e.k.coins && i < 14; i++) drop('coin', e.x, e.z, y, Math.max(1, Math.round(e.k.coins / 14)));
-  if (e.mini) return; S.kills++;
+  if (e.mini) return; S.kills++; for (const q of everyone()) q.beat = (q.beat || 0) + 1;
   if (e.k.big || (e.type === 'carno' && S.kills % 2)) drop('crate', e.x, e.z, y); else if (S.P.hp < S.P.max && Math.random() < .4) drop('heart', e.x, e.z, y);
   if (e.home) { S.flags = S.flags || []; S.flags.push({ x: e.home.x, z: e.home.z, y: 0 }); G.earn(20); toast('🏢 +20 🪙'); talk('saved', 1); }
   else if (Math.random() < .3) talk(G.nameKey('great'), 25);
@@ -321,7 +332,7 @@ function update(dt) {
   if (!S || S.gone) return; const p = S.P, s = S.sc; S.t += dt; G.tick(dt); S.pathT -= dt; S.cool -= dt; S.roar = Math.min(1, S.roar + dt / 18); S.guard = Math.max(0, S.guard - dt); if (!S.guard) S.shield = Math.min(1, S.shield + dt / 20); S.webT = Math.max(0, S.webT - dt); S.herd = Math.min(1, S.herd + dt / 24); stampede(dt);
   S.shake = Math.max(0, S.shake - dt * 1.8); S.flash = Math.max(0, S.flash - dt * 2); S.red = Math.max(0, (S.red || 0) - dt * 2); p.inv -= dt; p.kick = Math.max(0, p.kick - dt * 8); p.rear = Math.max(0, p.rear - dt * 1.1); p.cheer -= dt; if (S.toast && (S.toast.t -= dt) <= 0) S.toast = null;
   if (S.over) { S.over -= dt; if (S.over <= 0) return beaten(); }
-  if (S.win) { S.win -= dt; p.cheer = 1; if (S.win <= 0) { S.gone = true; const n = Math.min(6, S.hits), key = found().story || (S.easy && S.world === 'base'); if (!key) G.run.extra = "no_secret"; if (key && S.world === 'base') return theEnd(() => G.stepDone(n)); return G.stepDone(n); } }
+  if (S.win) { S.win -= dt; p.cheer = 1; if (S.win <= 0) { S.gone = true; const n = Math.min(6, S.hits), key = found().story || (S.easy && S.world === 'base'); if (!key) G.run.extra = "no_secret"; if (key && S.world === 'base') return theEnd(() => G.stepDone(n)); if (!can('fly')) { for (const k of SKILL.slice(0, 2)) for (const q of everyone()) if (!q.skills.includes(k.id)) q.skills.push(k.id); return learn(SKILL[2], () => G.stepDone(n)); } return G.stepDone(n); } }
   const busy = S.over || S.pad;
   /* steering: up/down to go, left/right to turn (or the thumb stick) */
   let f = 0, t = 0; if (!busy) { const K = G.keys; f = (K.up ? 1 : 0) - (K.down ? .6 : 0); t = (K.right ? 1 : 0) - (K.left ? 1 : 0); if (S.stick) { const dx = clamp((S.stick.x - S.stick.ox) / 62, -1, 1), dy = clamp((S.stick.oy - S.stick.y) / 62, -1, 1); if (Math.abs(dx) > .18) t = dx * .95; if (Math.hypot(dx, dy) > .2) f = dy > -.55 ? Math.max(.25, Math.min(1, Math.max(dy, Math.abs(dx) * .55))) : -.6; } }
@@ -393,9 +404,9 @@ function city(dt) {
   S.fallT = (S.fallT ?? 2) - dt; if (S.fallT <= 0) { S.fallT = S.easy ? 4 : 2.3; const zf = p.y < 2 && s.fallZones.find(z => dist(z, p) < 15); if (zf && !S.over) { const x = p.x + Math.sin(p.yaw) * p.v * .5 + rnd(-1.5, 1.5), z = p.z + Math.cos(p.yaw) * p.v * .5 + rnd(-1.5, 1.5); if (!s.solid(x, z)) { S.rocks.push({ x, z, y: 16, vy: 0, s: 1.7, big: true, wait: S.easy ? 1.4 : .75 }); G.fx('warn'); talk('falling', 30); } } }
   for (const o of S.obj) { o.hit = Math.max(0, (o.hit || 0) - dt * 4); const d = dist(o, p); if (o.id === 'fire') { const k = o.hp / o.max; for (let i = 0; i < 2; i++) if (near(o, 55) && Math.random() < .8) bit(o.x + rnd(-4, 4), .2, o.z + rnd(-1.4, 1.4), { vy: rnd(3, 7) * k, life: .7, s0: 1.5 * k + .3, s1: .3, c: s.jungle ? [.35, 1, .12] : [1, rnd(.3, .6), .08], a: .7 }); } if (d < (o.id === 'crane' ? 13 : 14) && p.y < 3 && !(o.id !== 'crane' && c.relics.includes(o.id === 'wall' ? 0 : 1)) && clear2(p, o)) talk('clue_' + o.id, 45); }
   /* climbing, swimming, doors */
-  if (S.t > 14) { if (p.y < 2 && s.climbs.some(k => dist(k, p) < 11)) talk('clue_climb', 150); if (p.x > s.lake.x0 - 6 && p.x < s.lake.x1 + 6 && p.z > s.lake.z0 - 6 && p.z < s.lake.z1 + 6) talk('clue_water', 150); if (S.doors.some(d => !d.open && dist(d, p) < 9)) talk('clue_door', 150); }
+  if (S.t > 14) { if (can('climb') && p.y < 2 && s.climbs.some(k => dist(k, p) < 11)) talk('clue_climb', 150); if (can('dive') && p.x > s.lake.x0 - 6 && p.x < s.lake.x1 + 6 && p.z > s.lake.z0 - 6 && p.z < s.lake.z1 + 6) talk('clue_water', 150); if (S.doors.some(d => !d.open && dist(d, p) < 9)) talk('clue_door', 150); }
   S.hand = null; for (const d of S.doors) { if (d.open) d.up = Math.min(6, d.up + dt * 4); else if (dist(d, p) < 6.5 && p.y < 3) S.hand = d; } if (dist(s.door, p) < 6 && c.relics.length === 3 && !c.door && !S.pad && S.shut) S.hand = s.door;
-  tutor(dt); traps(dt); if (s.space) spaceTraps(dt);
+  skills(); tutor(dt); traps(dt); if (s.space) spaceTraps(dt);
   if (c.relics.length >= 1 && !c.door && s.prints.some(q => dist(q, p) < 5)) talk('clue_prints', 60);
   const d = dist(s.door, p); if (d > 9) S.shut = false;
   if (d < 5.2 && p.y < 3 && !S.over) { if (c.door) { S.doorY = Math.min(6, S.doorY + dt * 3); if (d < 3.6 && S.doorY >= 5 && !S.shut) enterVault(); } else if (c.relics.length < 3) talk('door_locked', 25); else if (!S.pad && !S.shut) { S.pad = { seq: [], bad: 0, t: 0 }; S.fire = S.stick = null; p.v = 0; sayNow('door_code'); } }
@@ -418,7 +429,7 @@ function useHand() { const d = S.hand; if (!d || S.over) return; if (d === S.sc.
   else if (d.kind === 'trap') { for (let i = 0; i < (S.easy ? 1 : 3); i++) { const e = spawn(S.sc.space ? 'bot' : S.sc.jungle ? 'spider' : 'slime', d.cx + (i - 1) * 1.6, d.cz + rnd(-2, 2)); e.awake = true; e.mini = true; } drop('crate', d.cx - d.nx * 2, d.cz); G.fx('splat'); talk('door_trap', 0, true); }
   else { drop('crate', d.cx, d.cz, 2); drop('heart', d.cx, d.cz, 2); for (let i = 0; i < 12; i++) drop('coin', d.cx, d.cz, 2, 2); talk('door_loot', 0, true); } }
 /* the first ride: one thing at a time, with a picture of what to press. Each lesson ends when the child does it (or moves on by themselves) */
-const LESSON = [['tut_move', () => S.moved > 9], ['tut_shoot', () => S.shotN > 2, () => S.sight], ['tut_look', () => S.looked > .5], ['tut_fly', () => S.flew > .7]];
+const LESSON = [['tut_move', () => S.moved > 9], ['tut_shoot', () => S.shotN > 2, () => S.sight], ['tut_look', () => S.looked > .5], ['tut_fly', () => S.flew > .7, () => can('fly')]];
 function tutor(dt) { const T = G.prog.tut = G.prog.tut || [], p = S.P; S.moved = (S.moved || 0) + Math.abs(p.v) * dt; S.looked = (S.looked || 0) + Math.abs(p.look - (S.lk0 || 0)) * (S.held.look || S.keyLook || (!touch && S.mouse) ? 1 : 0); S.lk0 = p.look; if (S.t < 6 || S.over) return;
   S.les = null; if (p.wet || p.climb) return; const i = LESSON.findIndex((l, i) => !T.includes(i) && (!l[2] || l[2]())); if (i < 0) return; const l = LESSON[i]; if (l[1]()) { T.push(i); S.lesT = 0; G.fx('pick'); G.saveProg(); S.lesWait = 3; return; } if ((S.lesWait = (S.lesWait || 0) - dt) > 0) return; S.les = l[0]; talk(l[0], 16); S.lesT = (S.lesT || 0) + dt; if (S.lesT > 30) { T.push(i); S.lesT = 0; } }
 const clear2 = (p, o) => { const L = dist(p, o), k = Math.max(0, L - 5.5) / L; return clear(p, { x: p.x + (o.x - p.x) * k, z: p.z + (o.z - p.z) * k }); };
@@ -544,9 +555,13 @@ const SEA = { fog: [.05, .3, .38], top: [.1, .5, .55], sun: R.norm([.3, 1, .2]),
 const ICE = () => ICE.m || (ICE.m = R.mesh(g => g.loft('plain', [[0, 0, 0, .55], [0, 1.4, 0, .42], [0, 2.1, 0, .02]], 6, u => [.6 + u * .4, .88, 1], 1)));
 
 /* ---------- hearts, coins, map and buttons ---------- */
-const B = { fire: { x: 906, y: H - 106, r: 76 }, fly: { x: 958, y: H - 240, r: 50 }, dive: { x: 858, y: H - 322, r: 46 }, g0: { x: 780, y: H - 50, r: 38 }, g1: { x: 772, y: H - 142, r: 38 }, g2: { x: 824, y: H - 222, r: 38 }, roar: { x: 684, y: H - 56, r: 40 }, shield: { x: 678, y: H - 150, r: 40 }, herd: { x: 722, y: H - 238, r: 40 }, hand: { x: W / 2, y: H - 150, r: 58 } }, STK = { x: 138, y: H - 138, r: 84 }, AIMY = H * .4;
-const guns = () => !S.easy, diving = () => S.P.wet; // Remi's guns choose themselves
-let touch = 'ontouchstart' in window && matchMedia('(pointer: coarse)').matches;
+const B = { fire: { x: 906, y: H - 106, r: 76 }, fly: { x: 958, y: H - 240, r: 50 }, dive: { x: 838, y: H - 262, r: 48 }, gun: { x: 764, y: H - 66, r: 52 }, pow: { x: 742, y: H - 194, r: 48 }, hand: { x: W / 2, y: H - 150, r: 58 } }, STK = { x: 138, y: H - 138, r: 84 }, AIMY = H * .4;
+const guns = () => !S.easy, diving = () => S.P.wet && can('dive'); // Remi's guns choose themselves
+/* an iPad always gets the finger controls, even with a keyboard case, trackpad or mouse. Key letters show there only after a key is used. */
+const PAD = G.isIOS; let touch = PAD || ('ontouchstart' in window && matchMedia('(pointer: coarse)').matches), typed = false;
+/* one button for all the powers: it shows one that is ready. With few hearts left the shield comes first. */
+const POWER = [{ id: 'herd', ic: '🦕', col: '#4db26ecc', v: () => S.herd, go: callHerd, k: 'T' }, { id: 'shield', ic: '🛡️', col: '#3a9ad8cc', v: () => S.shield, go: shieldUp, k: 'G' }, { id: 'roar', ic: '📢', col: '#ffb347cc', v: () => S.roar, go: roar, k: 'R' }];
+function power() { const L = POWER.filter(o => G.prog[o.id] && !(o.id === 'herd' && S.sc.room)); if (!L.length) return null; const rdy = L.filter(o => o.v() >= 1); let c = L.find(o => o.id === S.pow); if (S.P.hp <= 2 && rdy.some(o => o.id === 'shield')) c = rdy.find(o => o.id === 'shield'); else if (!c || (c.v() < 1 && rdy.length)) c = rdy[0] || L.reduce((a, b) => b.v() > a.v() ? b : a); S.pow = c.id; return { c, more: rdy.length - (c.v() >= 1 ? 1 : 0) }; }
 function hud() {
   const p = S.P, s = S.sc, P = G.prog; let gr;
   if (S.flash > 0) { g.fillStyle = 'rgba(255,240,200,' + S.flash * .5 + ')'; g.fillRect(0, 0, W, H); }
@@ -563,14 +578,14 @@ function hud() {
   if (S.toast) { const k = Math.min(1, S.toast.t * 2, (2.4 - S.toast.t) * 6); g.globalAlpha = clamp(k, 0, 1); g.font = '800 38px ' + G.FONT; const w = g.measureText(S.toast.s).width + 50; rr(W / 2 - w / 2, 150, w, 62, 22, 'rgba(20,14,10,.8)', S.toast.col); txt(S.toast.s, W / 2, 183, 38, S.toast.col); g.globalAlpha = 1; }
   if (touch && !S.pad) { const k = S.stick, x = k ? k.ox : STK.x, y = k ? k.oy : STK.y; circle(x, y, STK.r, 'rgba(255,255,255,.14)'); g.beginPath(); g.arc(x, y, STK.r, 0, 7); g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = 3; g.stroke(); let dx = k ? k.x - k.ox : 0, dy = k ? k.y - k.oy : 0; const L = Math.hypot(dx, dy); if (L > 60) { dx *= 60 / L; dy *= 60 / L; } circle(x + dx, y + dy, 38, 'rgba(255,255,255,.6)'); txt('🦕', x + dx, y + dy + 1, 36, '#fff'); }
   const btn = (b, ic, on, col, sz) => { circle(b.x, b.y, b.r, on ? col : 'rgba(20,14,10,.62)'); g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.strokeStyle = on ? '#fff' : 'rgba(255,255,255,.45)'; g.lineWidth = on ? 5 : 3; g.stroke(); txt(ic, b.x, b.y + 2, sz, '#fff'); };
-  btn(B.fire, '🎯', S.fire || G.keys.act, GUN[S.gun].col + 'cc', 68); const cap = (b, k) => { if (!touch) { circle(b.x + b.r * .75, b.y + b.r * .7, 13, '#fff8ec'); txt(k, b.x + b.r * .75, b.y + b.r * .7 + 1, 16, '#1c1410'); } }, ring = (b, v, col) => { g.beginPath(); g.arc(b.x, b.y, b.r, -PI / 2, -PI / 2 + v * 2 * PI); g.strokeStyle = col; g.lineWidth = 7; g.stroke(); };
-  btn(B.fly, '🚀', p.fly, p.dry ? '#8a2a1acc' : '#ff8a3acc', 48); if (!S.easy) ring(B.fly, p.fuel, p.dry ? '#ff4a35' : '#7dff5a'); cap(B.fly, 'F');
-  if (diving()) { btn(B.dive, '🤿', S.held.dive || S.keyDive, '#2f9ac8cc', 44); cap(B.dive, 'C'); }
-  if (S.hand) { const b = B.hand, k = 1 + .08 * Math.sin(S.t * 7); circle(b.x, b.y, b.r * k, '#2f8f4acc'); g.beginPath(); g.arc(b.x, b.y, b.r * k, 0, 7); g.strokeStyle = '#fff'; g.lineWidth = 6; g.stroke(); txt('✋', b.x, b.y + 3, 62 * k, '#fff'); cap(b, 'E'); }
-  if (guns()) for (let i = 0; i < 3; i++) { const b = B['g' + i]; if (S.sight && need(S.sight) === i && S.gun !== i) { circle(b.x, b.y, b.r + 9 + 5 * Math.sin(S.t * 9), GUN[i].col + '88'); } btn(b, GUN[i].ic, S.gun === i, GUN[i].col + 'cc', 36); const n = P.guns[i]; if (n > 1) txt('★'.repeat(n - 1), b.x, b.y - 31, 18, '#ffe14d'); if (!touch) { circle(b.x + 30, b.y + 27, 12, '#fff8ec'); txt(String(i + 1), b.x + 30, b.y + 28, 16, '#1c1410'); } }
-  if (P.roar) { const b = B.roar; btn(b, '📢', S.roar >= 1, '#ffb347cc', 36); if (S.roar < 1) { g.beginPath(); g.arc(b.x, b.y, b.r, -PI / 2, -PI / 2 + S.roar * 2 * PI); g.strokeStyle = '#ffb347'; g.lineWidth = 6; g.stroke(); } if (!touch) { circle(b.x + 30, b.y + 27, 12, '#fff8ec'); txt('R', b.x + 30, b.y + 28, 15, '#1c1410'); } }
-  if (P.shield) { const b = B.shield; btn(b, '🛡️', S.shield >= 1 || S.guard > 0, S.guard > 0 ? '#5ff0ffcc' : '#3a9ad8cc', 36); if (S.guard > 0 || S.shield < 1) ring(b, S.guard > 0 ? S.guard / 6 : S.shield, '#6fd6ff'); if (!touch) { circle(b.x + 30, b.y + 27, 12, '#fff8ec'); txt('G', b.x + 30, b.y + 28, 15, '#1c1410'); } }
-  if (P.herd && !s.room) { const b = B.herd; btn(b, '🦕', S.herd >= 1, '#4db26ecc', 38); if (S.herd < 1) ring(b, S.herd, '#8dff9a'); if (!touch) { circle(b.x + 30, b.y + 27, 12, '#fff8ec'); txt('T', b.x + 30, b.y + 28, 15, '#1c1410'); } }
+  btn(B.fire, '🎯', S.fire || G.keys.act, GUN[S.gun].col + 'cc', 68); const cap = (b, k) => { if (!touch || typed) { circle(b.x + b.r * .75, b.y + b.r * .7, 13, '#fff8ec'); txt(k, b.x + b.r * .75, b.y + b.r * .7 + 1, 16, '#1c1410'); } }, ring = (b, v, col) => { g.beginPath(); g.arc(b.x, b.y, b.r, -PI / 2, -PI / 2 + v * 2 * PI); g.strokeStyle = col; g.lineWidth = 7; g.stroke(); };
+  if (can('fly')) btn(B.fly, '🚀', p.fly, p.dry ? '#8a2a1acc' : '#ff8a3acc', 48); if (can('fly')) { if (!S.easy) ring(B.fly, p.fuel, p.dry ? '#ff4a35' : '#7dff5a'); cap(B.fly, 'F'); }
+  { const k = nextSkill(); if (k && !s.room) { const x = 416, y = 36, v = k.n ? clamp(P.beat / k.n[S.easy ? 0 : 1], 0, 1) : 0; circle(x, y, 22, 'rgba(20,14,10,.62)'); g.globalAlpha = .55 + .45 * v; txt(k.ic, x, y + 1, 25, '#fff'); g.globalAlpha = 1; ring({ x, y, r: 22 }, v, '#7dff5a'); txt(k.n ? '🔒' : '👑', x + 17, y + 17, 16, '#fff'); } } // the next skill to earn, filling up
+  if (diving()) { btn(B.dive, '⬇️', S.held.dive || S.keyDive, '#2f9ac8cc', 44); cap(B.dive, 'C'); }
+  if (S.hand) { const b = B.hand, q = R.project(S.hand.x + (S.hand.nx || 1) * .4, 2.4, S.hand.z); if (q) { b.x = clamp(q.x, 90, W - 90); b.y = clamp(q.y, 220, H - 300); } else { b.x = W / 2; b.y = H - 300; } const k = 1 + .08 * Math.sin(S.t * 7); circle(b.x, b.y, b.r * k, '#2f8f4acc'); g.beginPath(); g.arc(b.x, b.y, b.r * k, 0, 7); g.strokeStyle = '#fff'; g.lineWidth = 6; g.stroke(); txt('✋', b.x, b.y + 3, 62 * k, '#fff'); cap(b, 'E'); }
+  if (guns()) { const b = B.gun, i = S.gun, w = S.sight ? need(S.sight) : i; if (w !== i) circle(b.x, b.y, b.r + 10 + 6 * Math.sin(S.t * 9), GUN[w].col + '99'); btn(b, GUN[i].ic, true, GUN[i].col + 'cc', 50); const n = P.guns[i]; if (n > 1) txt('★'.repeat(n - 1), b.x, b.y - 40, 20, '#ffe14d'); // one gun button: tap for the next gun
+    if (w !== i) { circle(b.x + 42, b.y - 40, 21, '#1c1410'); txt(GUN[w].ic, b.x + 42, b.y - 39, 27, '#fff'); } else for (let j = 0; j < 3; j++) circle(b.x - 14 + j * 14, b.y + 38, j === i ? 5 : 3, j === i ? '#fff' : '#ffffff88'); cap(b, '1-3'); }
+  { const w = power(); if (w) { const b = B.pow, o = w.c, v = o.v(), on = v >= 1; btn(b, o.ic, on, o.col, 44); if (!on) ring(b, v, '#ffe14d'); cap(b, o.k); for (let j = 0; j < w.more; j++) circle(b.x - 8 + j * 16, b.y - b.r - 9, 5, '#ffe14d'); } }
   if (s.big) { const n = (found().eggs || []).length; if (n) { rr(258, 62, 84, 32, 12, 'rgba(20,14,10,.62)'); txt('🥚 ' + n + '/5', 300, 79, 20, '#ffe14d'); } }
   if (S.sea) { g.fillStyle = 'rgba(20,150,190,.12)'; g.fillRect(0, 0, W, H); }
   if (S.les && !S.pad) hint();
@@ -603,25 +618,26 @@ function padDraw() { const P = S.pad, c = found(); g.fillStyle = 'rgba(6,10,14,.
 const live = () => S && G.mode === G.modes.world && !G.overlayOpen() && !S.gone, fingers = new Map();
 const inB = (q, b, m = 10) => Math.hypot(q.x - b.x, q.y - b.y) < b.r + m;
 function setGun(i) { if (S.gun !== i) { S.gun = i; G.fx('clink'); } }
-G.cv.addEventListener('pointerdown', e => { if (!live()) return; const q = G.canvasXY(e); touch = e.pointerType !== 'mouse'; if (q.x > W - 66 && q.y < 64) return; if (S.pad) return padTap(q);
-  if (guns()) for (let i = 0; i < 3; i++) if (inB(q, B['g' + i], 6)) return setGun(i); if (G.prog.roar && inB(q, B.roar)) return roar(); if (G.prog.shield && inB(q, B.shield)) return shieldUp(); if (G.prog.herd && !S.sc.room && inB(q, B.herd)) return callHerd();
+G.cv.addEventListener('pointerdown', e => { if (!live()) return; const q = G.canvasXY(e); touch = PAD || e.pointerType !== 'mouse'; if (touch) typed = false; if (q.x > W - 66 && q.y < 64) return; if (S.pad) return padTap(q);
+  if (guns() && inB(q, B.gun, 6)) return setGun((S.gun + 1) % 3); if (inB(q, B.pow, 6)) { const w = power(); if (w) return w.c.go(); }
   if (S.hand && inB(q, B.hand, 14)) return useHand();
   const F = { k: '', x: q.x, y: q.y, x0: q.x, y0: q.y, t: S.t, far: 0 }; fingers.set(e.pointerId, F);
-  if (diving() && inB(q, B.dive)) { F.k = 'dive'; S.held.dive = true; } else if (inB(q, B.fly)) { F.k = 'fly'; S.held.fly = true; }
+  if (diving() && inB(q, B.dive)) { F.k = 'dive'; S.held.dive = true; } else if (can('fly') && inB(q, B.fly)) { F.k = 'fly'; S.held.fly = true; }
   else if (inB(q, B.fire, 16)) { F.k = 'fire'; S.fire = { id: e.pointerId }; }
   else if (touch && q.x < W * .45 && !S.stick) { F.k = 'stick'; const x = Math.max(q.x, 70), y = Math.min(q.y, H - 70); S.stick = { id: e.pointerId, ox: x, oy: y, x: q.x, y: q.y }; }
   else if (touch) F.k = 'look'; else { F.k = 'aim'; S.fire = { id: e.pointerId, x: q.x, y: q.y }; } });
 /* sliding a finger on the right looks around. It also works while holding fire or the rocket, so one thumb can do both */
 function drag(F, q) { const dx = q.x - F.x, dy = q.y - F.y; F.x = q.x; F.y = q.y; F.far = Math.max(F.far, Math.hypot(q.x - F.x0, q.y - F.y0)); if (F.far < 14) return; const p = S.P; p.yaw = wrap(p.yaw - dx * .0046); p.look = clamp(p.look - dy * .0042, -.55, 1.05); S.lookT = S.t; S.held.look = true; }
-G.cv.addEventListener('pointermove', e => { if (!S) return; const q = G.canvasXY(e), F = fingers.get(e.pointerId), k = F && F.k; if (e.pointerType === 'mouse') { S.mouse = q; touch = false; } if (touch && F && live() && (k === 'look' || k === 'fire' || k === 'fly')) drag(F, q); if (k === 'stick' && S.stick) { S.stick.x = q.x; S.stick.y = q.y; } if (k === 'aim' && S.fire) { S.fire.x = q.x; S.fire.y = q.y; } });
+G.cv.addEventListener('pointermove', e => { if (!S) return; const q = G.canvasXY(e), F = fingers.get(e.pointerId), k = F && F.k; if (e.pointerType === 'mouse' && !PAD) { S.mouse = q; touch = false; } if (touch && F && live() && (k === 'look' || k === 'fire' || k === 'fly')) drag(F, q); if (k === 'stick' && S.stick) { S.stick.far = Math.max(S.stick.far || 0, Math.hypot(q.x - F.x0, q.y - F.y0)); S.stick.x = q.x; S.stick.y = q.y; } if (k === 'aim' && S.fire) { S.fire.x = q.x; S.fire.y = q.y; } });
 for (const ev of ['pointerup', 'pointercancel']) G.cv.addEventListener(ev, e => { const F = fingers.get(e.pointerId); fingers.delete(e.pointerId); if (!S) return; if (F && (F.k === 'fly' || F.k === 'dive')) S.held[F.k] = false; if (F && F.k !== 'stick') S.held.look = false;
-  if (F && F.k === 'look' && F.far < 14 && S.t - F.t < .4 && ev === 'pointerup' && live() && !S.pad && !S.over && S.cool <= 0) { S.shotN = (S.shotN || 0) + 1; fire(F.x, F.y); } // a quick tap shoots at that spot
+  if (F && F.k === 'stick') F.far = Math.max(F.far, S.stick ? S.stick.far || 0 : 0);
+  if (F && (F.k === 'look' || F.k === 'stick') && F.far < 14 && S.t - F.t < .4 && ev === 'pointerup' && live() && !S.pad && !S.over && S.cool <= 0) { S.shotN = (S.shotN || 0) + 1; fire(F.x, F.y); } // a quick tap shoots at that spot
   if (S.stick && S.stick.id === e.pointerId) S.stick = null; if (S.fire && S.fire.id === e.pointerId) S.fire = null; });
-addEventListener('keydown', e => { if (!live() || S.pad) return; if ('123'.includes(e.key)) setGun(+e.key - 1); const k = e.key.toLowerCase(); if (k === 'r') roar(); if (k === 'g') shieldUp(); if (k === 't') callHerd(); if (k === 'e') useHand(); if (k === 'f' || k === 'shift') S.keyFly = true; if (k === 'c') S.keyDive = true; if (k === 'i') S.keyLook = 1; if (k === 'k') S.keyLook = -1; });
+addEventListener('keydown', e => { if (!live() || S.pad) return; typed = true; if ('123'.includes(e.key)) setGun(+e.key - 1); const k = e.key.toLowerCase(); if (k === 'r') roar(); if (k === 'g') shieldUp(); if (k === 't') callHerd(); if (k === 'e') useHand(); if (k === 'f' || k === 'shift') S.keyFly = true; if (k === 'c') S.keyDive = true; if (k === 'i') S.keyLook = 1; if (k === 'k') S.keyLook = -1; });
 addEventListener('keyup', e => { if (!S) return; const k = e.key.toLowerCase(); if (k === 'f' || k === 'shift') S.keyFly = false; if (k === 'c') S.keyDive = false; if (k === 'i' || k === 'k') S.keyLook = 0; });
 const letGo = () => { G.keys = {}; fingers.clear(); if (S) { S.fire = S.stick = null; S.held = {}; S.keyFly = S.keyDive = false; S.keyLook = 0; } };
 addEventListener('blur', letGo); document.addEventListener('visibilitychange', letGo); G.$('pauseBtn').addEventListener('click', letGo); G.worldHand = () => useHand();
-G.worldRoar = roar; G.worldShield = shieldUp; G.worldHerd = callHerd; G.worldHitFriend = hitFriend; G.worldGun = setGun; G.worldPad = padTap; G.worldTile = TILE;
+G.worldRoar = roar; G.worldShield = shieldUp; G.worldHerd = callHerd; G.worldB = B; G.worldPower = power; G.worldHitFriend = hitFriend; G.worldGun = setGun; G.worldPad = padTap; G.worldTile = TILE;
 
 G.modes.world = { music: 'none', ownSpace: true, keepTalk: true, captionTop: 118, start, update, draw, press() {}, release() {},
   repeat() { if (!S) return; if (S.pad) return sayNow('door_code'); if (S.sc.room) return sayNow(found().story ? 'vault_exit' : 'vault_go'); if (S.king) return sayNow('boss_' + S.king.phase); sayNow(S.gateOpen ? 'gate_open' : 'city_goal'); } };

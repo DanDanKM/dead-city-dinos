@@ -47,3 +47,9 @@ Approved by Dad on 26/12/2026. Felix's idea, for Felix (5) and Remi (3, easy lev
 - **ORBIT's robot T. rex.** Armour open (bullets), red hot (ice), frozen up (lava). Laser eyes (leave the red line), rockets (leave the crosses), stomps (fly over the wave).
 - **Ending.** With the key, the crew switches ORBIT off and the dinosaurs turn friendly; they then stand with Blaze on the menu. Without the key ORBIT stays awake and Jax sends you back to look. On the easy level the ending always plays.
 - **Five golden eggs** turn Blaze galaxy purple.
+
+## iPad controls and earned skills (26 December 2026)
+- **Two thumbs.** Left thumb rides, right thumb looks. Tap a baddie (anywhere) or hold the target to shoot. One gun button that cycles and shows the better gun, one power button that shows a ready power (shield first when hearts are low), the rocket, and a down arrow in water. Tap the hand on a door to open it.
+- An iPad always gets finger controls, even with a keyboard case, trackpad or mouse. On a PC, add `?pad=1` to see them.
+- **Skills are earned in World 1.** Climbing after 5 baddies (3 on the easy level), diving after 10 (6), flying for beating the Slime King. The badge beside the question marks fills up. Anyone who has finished World 1 has them all; skills are never lost. The roar, shield and stampede still come from the secret rooms.
+- `test/touch.js`: `G.touchTest()` checks every control with pretend fingers.

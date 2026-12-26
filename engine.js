@@ -128,7 +128,7 @@ const haveReady = fetchT('voice/index.json', 5000, { cache: 'no-cache' }).then(r
   }).catch(() => {});
 G.voiceUrl = k => 'voice/' + encodeURIComponent(k) + '.mp3' + (ver[k] ? '?v=' + ver[k] : '');
 G.voiceKeys = () => haveReady.then(() => Object.keys(ver)); // the published clips (not the local-only Larrakia ones)
-const isIOS = /iP(hone|ad|od)/.test(navigator.platform) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isIOS = /iP(hone|ad|od)/.test(navigator.platform) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); G.isIOS = isIOS || /[?&]pad=1/.test(location.search); // ?pad=1 shows the iPad controls on a PC
 G.noClip = new Set(); // lines asked for that have no clip (checked in testing)
 let vq = [], vbusy = false, curSrc = null, curGain = null, ttsVoice = null, vToken = 0, talkStart = 0;
 /* tap while the narrator talks: skip ahead to the last line queued (usually the question), or stop */
@@ -676,6 +676,6 @@ G.boot = () => {
   buildMenu(); refreshMenu(); quietUi(); fit();
   G.setMode(G.modes.map, true);
   requestAnimationFrame(loop);
-  if (/[?&]test\b/.test(location.search)) { const s = document.createElement('script'); s.src = 'test/bot.js'; document.body.appendChild(s); } // test harness (online only)
+  if (/[?&]test\b/.test(location.search)) for (const f of ['bot', 'touch']) { const s = document.createElement('script'); s.src = 'test/' + f + '.js'; document.body.appendChild(s); } // test harness (online only)
 };
 })();

@@ -35,7 +35,7 @@ G.botStart = async (o = {}) => {
   o = { who: 'Felix', skill: .9, secrets: true, max: 900, ...o }; const B = window.__bot = { running: true, sec: 0, deaths: 0, log: [], errors, noText };
   ['menu', 'agePick', 'settings', 'share', 'card'].forEach(id => G.$(id).classList.add('hidden')); const [n, age] = o.who.split(':'); G.saveProg = () => {}; G.tick = () => {}; G.settings.quiet = true; G.settings.limit = 0; G.keys = {}; G.speaking = () => false; // faster than speech, so never wait for a line to finish
   if (n === 'Team') { G.coop = {}; for (const k of G.KIDS) G.coop[k] = G.blank(); G.player = G.KIDS[0]; G.prog = G.coop[G.player]; } else { G.coop = null; G.player = n; G.prog = G.blank(); G.prog.age = +age || 0; }
-  for (const q of G.coop ? Object.values(G.coop) : [G.prog]) { q.unlocked = 2; if (o.level > 0) q.roar = true; if (o.level > 1) q.shield = true; } G.startLevel(o.level || 0); const wid = G.C.levels[o.level || 0].id; let last = '', minHp = 9, hits = 0, php = 6;
+  for (const q of G.coop ? Object.values(G.coop) : [G.prog]) { q.unlocked = o.level || 0; if (o.level > 0) q.roar = true; if (o.level > 1) q.shield = true; } G.startLevel(o.level || 0); const wid = G.C.levels[o.level || 0].id; let last = '', minHp = 9, hits = 0, php = 6;
   try { while (B.sec < o.max && (G.run || vis('card'))) {
     if (vis('card')) { const t = G.$('cardTitle').textContent + ' ' + G.$('cardBig').textContent.replace(/\n/g, ' '); B.log.push(Math.round(B.sec) + 's card ' + t); if (t.startsWith('💥')) B.deaths++; G.$('cardBtn').click(); continue; }
     const S = G.worldState(); if (!S || G.mode !== G.modes.world) break;
