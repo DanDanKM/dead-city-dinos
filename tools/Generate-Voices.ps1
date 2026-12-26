@@ -27,7 +27,8 @@ if (Test-Path $manPath) { (Get-Content $manPath -Raw -Encoding UTF8 | ConvertFro
 $keys = @($lines.Keys); $kept = 0; $todo = @()
 foreach ($k in $keys) {
   $text = $lines[$k]
-  $v = $cfg.narrator; $whoIs = $who.$k; if ($Only -and $Only -ne $(if ($whoIs) { $whoIs } else { 'tex' })) { continue } # -Only tex voices one character if ($whoIs -and $cfg.cast -and $cfg.cast.$whoIs) { $v = $cfg.cast.$whoIs }; foreach ($e in $cfg.voices) { if ($k -like $e.match) { $v = $e; break } }
+  $v = $cfg.narrator; $whoIs = $who.$k; if ($Only -and $Only -ne $(if ($whoIs) { $whoIs } else { 'tex' })) { continue } # -Only tex voices one character
+  if ($whoIs -and $cfg.cast -and $cfg.cast.$whoIs) { $v = $cfg.cast.$whoIs }; foreach ($e in $cfg.voices) { if ($k -like $e.match) { $v = $e; break } }
   $vid = $v.id; $mdl = if ($v.model) { $v.model } else { 'eleven_multilingual_v2' }
   $spoken = $text; if ($v.respell -ne $false -and -not $v.language_code) { foreach ($w in $Say.Keys) { $spoken = $spoken -replace $w, $Say[$w] } }
   $sig = if ($spoken -ne $text) { "$vid|$mdl|v2|$text|say:$spoken" } else { "$vid|$mdl|v2|$text" }

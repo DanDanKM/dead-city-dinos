@@ -17,7 +17,7 @@ Approved by Dad on 26/12/2026. Felix's idea, for Felix (5) and Remi (3, easy lev
 |---|---|---|---|
 | Ruined City | raptors, slimes, falling rubble, fire vents | Slime King | built |
 | Jungle Lab | spiders, slimes, pit traps | Spider Queen | built |
-| Satellite Base | lava, lasers, the biggest dinosaurs | ORBIT's robot T. rex | later |
+| Satellite Base | lava, lasers, the biggest dinosaurs | ORBIT's robot T. rex | built |
 
 **Secrets.** Each world hides 3 relics, each behind a puzzle one of the guns solves. A relic shows a picture and some dots; the dots are the order. The three pictures open the secret door, which holds a piece of the story and a special power.
 
@@ -38,3 +38,12 @@ Approved by Dad on 26/12/2026. Felix's idea, for Felix (5) and Remi (3, easy lev
 - **Secret.** Grandma's lab: the dinosaurs wear chips that ORBIT uses to make them angry; the off switch needs a key, and we only have half. The other half is on the satellite base, so next time we need a rocket. Power: a bubble shield.
 - **Spider Queen.** Up on her web (look up, bullets), then charging on the ground (ice), then wrapped in silk and leaping (lava).
 - **Five golden eggs** turn Blaze rainbow.
+
+## The Satellite Base (World 3, built 26 December 2026)
+- **Place.** Up in space, with the Earth in the sky. Tex's rocket at the start, bridges over lava, glowing ladders to climb, a cooling tank to dive in, ORBIT's garden.
+- **Dangers.** Lava (it burns once and throws Blaze back to safe ground), laser fences that blink, then switch on and off (wait, or fly over), meteors, robot raptors, drones, lava slimes and the giga, the biggest dinosaur in the game.
+- **Puzzles.** A door frozen solid (lava), a lava spill (ice) and a pod held by a robot arm (bullets) hide Grandma's badge, telescope and music disc.
+- **Secret.** ORBIT's brain room: the other half of the key. Grandma's last message: the dinosaurs were never monsters. Power: a stampede of friendly dinosaurs (T key).
+- **ORBIT's robot T. rex.** Armour open (bullets), red hot (ice), frozen up (lava). Laser eyes (leave the red line), rockets (leave the crosses), stomps (fly over the wave).
+- **Ending.** With the key, the crew switches ORBIT off and the dinosaurs turn friendly; they then stand with Blaze on the menu. Without the key ORBIT stays awake and Jax sends you back to look. On the easy level the ending always plays.
+- **Five golden eggs** turn Blaze galaxy purple.

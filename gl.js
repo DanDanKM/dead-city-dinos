@@ -81,7 +81,12 @@ void main() {
   vec3 d = normalize(uF + uR * v.x + uU * v.y); float y = d.y, s = max(dot(d, uSun), 0.);
   vec3 c = mix(uFog, uTop, smoothstep(0., .55, y));
   c += vec3(1., .55, .25) * (pow(s, 6.) * .3 + pow(s, 90.) * .7);
-  if (y > .02) { vec2 q = d.xz / (y + .12); float n = ns(q * 1.3 + uTime * .02) * .6 + ns(q * 3.1 - uTime * .03) * .3; c = mix(c, uFog * .62, smoothstep(.42, .8, n) * .55 * smoothstep(.02, .2, y)); }
+  if (uDead > 1.5) { // out in space: stars, and the Earth
+    c = mix(uFog, uTop, smoothstep(-.1, .5, y)); vec2 q = vec2(atan(d.x, d.z) * 34., asin(y) * 34.), i = floor(q); float n = h(i); if (n > .8) c += vec3(.8, .9, 1.) * smoothstep(.16, .0, length(fract(q) - .3 - .4 * vec2(h(i + 7.), h(i + 3.)))) * (.55 + .45 * sin(uTime * 2. + n * 90.));
+    vec3 e = normalize(vec3(-.42, .5, -.8)), r = normalize(cross(vec3(0, 1, 0), e)), u = cross(e, r); vec2 p = vec2(dot(d, r), dot(d, u)) / .3; float L = length(p);
+    if (dot(d, e) > 0.) { c += vec3(.2, .5, 1.) * smoothstep(1.35, .98, L) * .45; if (L < 1.) { float zz = sqrt(1. - L * L), m = ns(p * 2.6 / (.4 + zz) + vec2(uTime * .01, 4.)) + .5 * ns(p * 7. + vec2(uTime * .01, 9.)), w = ns(p * vec2(4., 9.) + vec2(uTime * .02, 1.)); vec3 g = mix(vec3(.05, .2, .5), vec3(.42, .34, .16), smoothstep(.72, .8, m)); g = mix(g, vec3(.9), smoothstep(.62, .85, w) * .7); c = g * (.12 + 1.1 * max(0., dot(vec3(p, zz), normalize(vec3(.6, .5, .6))))); } }
+  }
+  if (uDead < 1.5 && y > .02) { vec2 q = d.xz / (y + .12); float n = ns(q * 1.3 + uTime * .02) * .6 + ns(q * 3.1 - uTime * .03) * .3; c = mix(c, uFog * .62, smoothstep(.42, .8, n) * .55 * smoothstep(.02, .2, y)); }
   float a = atan(d.x, d.z) * 22., b = floor(a), e = .05 + .13 * h(vec2(b, 3.)) * step(.25, h(vec2(b, 9.)));
   e -= .03 * h(vec2(floor(a * 4.), 5.)); // broken rooftops far away
   if (uDead < .5 && y < e) c = mix(uFog, uFog * .66, .8);
@@ -199,7 +204,7 @@ R.end = time => {
   for (const d of q) mesh(d);
   // sky, only where nothing was drawn
   gl.useProgram(skyP.p); attrs(1); gl.disableVertexAttribArray(1); u = skyP.u; const a = cam.t * RW / RH;
-  gl.uniform3fv(u.uF, cam.f); gl.uniform3fv(u.uR, cam.r.map(v => v * a)); gl.uniform3fv(u.uU, cam.u.map(v => v * cam.t)); gl.uniform3fv(u.uSun, env.sun); gl.uniform3fv(u.uFog, env.fog); gl.uniform3fv(u.uTop, env.top || env.fog); gl.uniform1f(u.uTime, time % 1000); gl.uniform1f(u.uDead, env.indoor ? 1 : 0);
+  gl.uniform3fv(u.uF, cam.f); gl.uniform3fv(u.uR, cam.r.map(v => v * a)); gl.uniform3fv(u.uU, cam.u.map(v => v * cam.t)); gl.uniform3fv(u.uSun, env.sun); gl.uniform3fv(u.uFog, env.fog); gl.uniform3fv(u.uTop, env.top || env.fog); gl.uniform1f(u.uTime, time % 1000); gl.uniform1f(u.uDead, env.space ? 2 : env.indoor ? 1 : 0);
   gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
   // shadows: everything squashed onto the ground, each spot darkened once (stencil)
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);

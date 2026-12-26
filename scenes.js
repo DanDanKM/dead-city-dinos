@@ -51,17 +51,17 @@ function base(name, map, cell, env, o = {}) {
   sc.xz = (c, r) => ({ x: (c - cols / 2 + .5) * cell, z: (r - rows / 2 + .5) * cell });
   sc.cr = (x, z) => ({ c: Math.floor(x / cell + cols / 2), r: Math.floor(z / cell + rows / 2) });
   sc.ch = (c, r) => (map[r] && map[r][c]) || '#';
-  sc.wall = (c, r) => /[#w/]/.test(sc.ch(c, r)) || sc.block.has(c + ',' + r); // where walkers cannot go. block: gates, doors and cracked walls that can open
+  sc.wall = (c, r) => /[#wl/]/.test(sc.ch(c, r)) || sc.block.has(c + ',' + r); // where walkers cannot go. block: gates, doors and cracked walls that can open
   sc.hts = {}; sc.decks = []; sc.hill = null; sc.climbs = [];
   sc.floor = (x, z, y = 1e9) => { const q = sc.cr(x, z), k = q.c + ',' + q.r, ch = sc.ch(q.c, q.r), fx = x / cell + cols / 2 - q.c, fz = z / cell + rows / 2 - q.r; let h = 0;
     if (sc.block.has(k)) h = ch === 'G' ? 99 : 7; else if (ch === '#') h = sc.hts[k] ? sc.hts[k][(fx > .5 ? 1 : 0) + (fz > .5 ? 2 : 0)] : 99;
-    else if (ch === '/') { const [a, b] = sc.ramps[k]; h = LOW * (a ? (a > 0 ? fx : 1 - fx) : b > 0 ? fz : 1 - fz); } else if (ch === 'w') h = sc.lake.at(x, z); else if (sc.hill) h = sc.hill(x, z);
+    else if (ch === '/') { const [a, b] = sc.ramps[k]; h = LOW * (a ? (a > 0 ? fx : 1 - fx) : b > 0 ? fz : 1 - fz); } else if (ch === 'w') h = sc.lake.at(x, z); else if (ch === 'l') h = -.35; else if (sc.hill) h = sc.hill(x, z);
     if (h === 0) for (const q of sc.pits) if (q.open && Math.hypot(x - q.x, z - q.z) < q.r) h = -6; // a pit trap, once the leaves have given way
     for (const d of sc.decks) if (y >= d.y - 1.3 && x > d.x0 && x < d.x1 && z > d.z0 && z < d.z1) h = Math.max(h, d.y); return h; };
   sc.solid = (x, z) => { const q = sc.cr(x, z); return sc.wall(q.c, q.r); };
-  map.forEach((row, r) => [...row].forEach((ch, c) => { if (!/[#.pw/]/.test(ch)) (sc.marks[ch] = sc.marks[ch] || []).push({ ...sc.xz(c, r), c, r }); }));
+  map.forEach((row, r) => [...row].forEach((ch, c) => { if (!/[#.pwl/]/.test(ch)) (sc.marks[ch] = sc.marks[ch] || []).push({ ...sc.xz(c, r), c, r }); }));
   sc.mini = document.createElement('canvas'); sc.mini.width = cols * 8; sc.mini.height = rows * 8; const g = sc.mini.getContext('2d');
-  map.forEach((row, r) => [...row].forEach((ch, c) => { g.fillStyle = ch === '#' ? (sc.jungle ? '#1d3320' : '#2b2622') : ch === 'p' || ch === '3' ? '#5f7d43' : ch === 'w' ? '#2f8aa5' : ch === '/' ? '#c9a45a' : '#9c8c78'; g.fillRect(c * 8, r * 8, 8, 8); }));
+  map.forEach((row, r) => [...row].forEach((ch, c) => { g.fillStyle = ch === 'l' ? '#ff6a1a' : ch === '#' ? (sc.space ? '#263242' : sc.jungle ? '#1d3320' : '#2b2622') : ch === 'p' || ch === '3' ? '#5f7d43' : ch === 'w' ? '#2f8aa5' : ch === '/' ? '#c9a45a' : '#9c8c78'; g.fillRect(c * 8, r * 8, 8, 8); }));
   return sc;
 }
 /* ---------- props ---------- */
@@ -89,7 +89,8 @@ function building(g, sc, c, r, lo, hi) {
   if (cl) climbWall(g, sc, cl, x, z);
   vines(g, sc, c, r, x, z, h, cl);
 }
-function climbWall(g, sc, cl, x, z) { const [, , dx, dz, ht] = cl, f = sc.cell / 2, X = x + dx * f, Z = z + dz * f; sc.climbs.push({ x: X, z: Z, nx: dx, nz: dz, h: ht }); // a wall of vines with bright flowers: this one can be climbed
+function climbWall(g, sc, cl, x, z) { const [, , dx, dz, ht] = cl, f = sc.cell / 2, X = x + dx * f, Z = z + dz * f; sc.climbs.push({ x: X, z: Z, nx: dx, nz: dz, h: ht });
+  if (sc.space) { g.at(chain(tr(X, 0, Z), ry(Math.atan2(dx, dz))), g => { g.box('metal', 0, 0, .06, 6.6, ht, .12, [.2, .26, .32], 2); for (const s of [-3, -1, 1, 3]) g.box('metal', s, 0, .25, .22, ht, .3, [.7, .76, .8], 2); for (let y = .6; y < ht - .2; y += .9) for (const s of [-2, 0, 2]) g.box('plain', s, y, .28, 1.75, .16, .2, glow([.25, 1, .45]), 1); }); return; } // a glowing ladder // a wall of vines with bright flowers: this one can be climbed
     for (let y = 0; y < ht; y += .75) for (let o = -2.9; o < 3; o += .8) { const s = .75 + rs() * .5, a = o + (rs() - .5) * .5, d = .1 + rs() * .3, px = X + dx * d + dz * a, pz = Z + dz * d + dx * a, k = rs(), G1 = [.12 + k * .1, .4 + k * .25, .08], w = [Math.abs(dz) * s * .6, Math.abs(dx) * s * .6]; g.quad('grass', [px - w[0], y - .1, pz - w[1]], [px + w[0], y - .1, pz + w[1]], [px + w[0] * .6 + dx * .35, y + s * 1.2, pz + w[1] * .6 + dz * .35], [px - w[0] * .6 + dx * .35, y + s * 1.2, pz - w[1] * .6 + dz * .35], [G1, G1, [.4, .8, .2], [.4, .8, .2]], .6, .6, [dx, .5, dz]); if (rs() < .16) g.ball('plain', px + dx * .4, y + .5, pz + dz * .4, .17, .17, .17, glow(pickc([[1, .35, .7], [1, .8, .2], [.5, .9, 1]])), 6, 4); } }
 function vines(g, sc, c, r, x, z, h, cl) {
   for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { if (cl || sc.ch(c + dx, r + dz) === '#' || sc.ch(c + dx, r + dz) === '/') continue; const f = sc.cell / 2 + .07;
@@ -97,6 +98,8 @@ function vines(g, sc, c, r, x, z, h, cl) {
     if (rs() < .3) heap(g, x + dx * (f + .3) + dz * (rs() - .5) * 5, z + dz * (f + .3) + dx * (rs() - .5) * 5, 1.4, 6); }
 }
 /* uneven ground: n x n little squares that follow the height f(x, z) */
+/* the solid sides of a ramp */
+function skirt(g, sc, c, r, mat, col) { const [a, b] = sc.ramps[c + ',' + r], { x, z } = sc.xz(c, r), h = sc.cell / 2; for (const s of [-1, 1]) { const px = x + b * h * s, pz = z + a * h * s, A = [px - a * h, 0, pz - b * h], B = [px + a * h, 0, pz + b * h], T = [px + a * h, LOW, pz + b * h], n = [b * s, 0, a * s]; g.quad(mat, A, B, T, A, col, 3, 2, n); g.quad(mat, B, A, A, T, col, 3, 2, n); } }
 function patch(g, mat, x0, z0, x1, z1, n, f, col, uv) { const dx = (x1 - x0) / n, dz = (z1 - z0) / n; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const a = x0 + i * dx, b = z0 + j * dz, c = a + dx, d = b + dz, m = [a + dx / 2, b + dz / 2]; g.quad(mat, [a, f(a, d), d], [c, f(c, d), d], [c, f(c, b), b], [a, f(a, b), b], typeof col === 'function' ? col(...m) : col, uv / n, uv / n, R.norm([(f(a, m[1]) - f(c, m[1])) / dx, 1, (f(m[0], b) - f(m[0], d)) / dz]), i * uv / n, j * uv / n); } }
 const heapAt = (g, x, y, z) => g.at(tr(x, y, z), g => { for (let i = 0; i < 2; i++) { const s = .5 + rs() * .9; g.box('rubble', (rs() - .5) * 2.4, -.1, (rs() - .5) * 2.4, s * 1.4, s, s, [.55, .5, .45], 2); } });
 function finish(sc, ground, stuff) { sc.ground = ground.done(); sc.stuff = stuff.done(); sc.draw = () => { R.draw(sc.ground, null, { noShadow: true }); R.draw(sc.stuff, null); }; return sc; }
@@ -109,7 +112,7 @@ SCENES.city = () => {
   const la = at(14, 3), lb = at(17, 5), L = sc.lake = { x0: la.x - C / 2, x1: lb.x + C / 2, z0: la.z - C / 2, z1: lb.z + C / 2, y: LAKE }; L.at = (x, z) => -1 + (BED + 1) * Math.max(0, Math.min(1, Math.min(x - L.x0, L.x1 - x, z - L.z0, L.z1 - z) / 6));
   for (let r = 0; r < sc.rows; r++) for (let c = 0; c < sc.cols; c++) { const ch = sc.ch(c, r), { x, z } = sc.xz(c, r), h = C / 2, park = ch === 'p' || ch === '3';
     if (ch === 'w') { patch(G0, 'rubble', x - h, z - h, x + h, z + h, 6, L.at, (a, b) => mix([.75, .66, .45], [.3, .5, .42], -L.at(a, b) / 10), 3); for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (sc.ch(c + dx, r + dz) !== 'w') { const e = h, a = [x + dx * e - dz * e, z + dz * e - dx * e], b = [x + dx * e + dz * e, z + dz * e + dx * e]; G0.quad('rubble', [a[0], -1.1, a[1]], [b[0], -1.1, b[1]], [b[0], 0, b[1]], [a[0], 0, a[1]], [.7, .64, .56], 3, .4, [-dx, .1, -dz]); } continue; }
-    if (ch === '/') { const f = (a, b) => sc.floor(Math.max(x - h + .001, Math.min(x + h - .001, a)), Math.max(z - h + .001, Math.min(z + h - .001, b))); patch(G0, 'road', x - h, z - h, x + h, z + h, 3, f, [.85, .72, .5], 1); const [a, b] = sc.ramps[c + ',' + r]; for (let i = 0; i < 4; i++) { const t = -3.2 + i * 2.1, X = x + a * t, Z = z + b * t, y = f(X, Z) + .06, y2 = f(X + a, Z + b) + .06, w = 1.2, S = [glow([1, .75, .15]), glow([1, .75, .15]), glow([1, .75, .15]), glow([1, .75, .15])]; for (const s of [-1, 1]) G0.quad('plain', [X + b * s * w, y, Z + a * s * w], [X + b * s * (w + .1) , y, Z + a * s * (w + .1)], [X + a, y2 + .02, Z + b], [X + a * .7, y2 - .15, Z + b * .7], S, 1, 1, [0, 1, 0]); } continue; }
+    if (ch === '/') { skirt(G0, sc, c, r, 'road', [.7, .6, .45]); const f = (a, b) => sc.floor(Math.max(x - h + .001, Math.min(x + h - .001, a)), Math.max(z - h + .001, Math.min(z + h - .001, b))); patch(G0, 'road', x - h, z - h, x + h, z + h, 3, f, [.85, .72, .5], 1); const [a, b] = sc.ramps[c + ',' + r]; for (let i = 0; i < 4; i++) { const t = -3.2 + i * 2.1, X = x + a * t, Z = z + b * t, y = f(X, Z) + .06, y2 = f(X + a, Z + b) + .06, w = 1.2, S = [glow([1, .75, .15]), glow([1, .75, .15]), glow([1, .75, .15]), glow([1, .75, .15])]; for (const s of [-1, 1]) G0.quad('plain', [X + b * s * w, y, Z + a * s * w], [X + b * s * (w + .1) , y, Z + a * s * (w + .1)], [X + a, y2 + .02, Z + b], [X + a * .7, y2 - .15, Z + b * .7], S, 1, 1, [0, 1, 0]); } continue; }
     if (ch === '#') { const edge = r === 0 || c === 0 || r === sc.rows - 1 || c === sc.cols - 1; building(g, sc, c, r, edge ? 15 : 7, edge ? 30 : 15); continue; }
     if (park) patch(G0, 'grass', x - h, z - h, x + h, z + h, 6, sc.hill, [.5, .6, .28], 3); else G0.quad('road', [x - h, 0, z + h], [x + h, 0, z + h], [x + h, 0, z - h], [x - h, 0, z - h], park ? [.5, .6, .28] : [.62, .57, .53], park ? 3 : 1, park ? 3 : 1, [0, 1, 0], park ? 0 : c * .37, park ? 0 : r * .61);
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (sc.ch(c + dx, r + dz) === '#') { const w = .85, X = x + dx * (h - w / 2), Z = z + dz * (h - w / 2), a = dx ? w / 2 : h, b = dz ? w / 2 : h; G0.quad('rubble', [X - a, .025, Z + b], [X + a, .025, Z + b], [X + a, .025, Z - b], [X - a, .025, Z - b], [.78, .74, .68], dx ? .5 : 3, dz ? .5 : 3, [0, 1, 0]); }
@@ -162,8 +165,9 @@ const lampTower = (g, x, z) => { g.tube('metal', [[x, 0, z, .4], [x, 20, z, .3]]
 /* ---------- the secret room under the city ---------- */
 SCENES.vault = () => room('vault', false);
 SCENES.lab = () => room('lab', true);
-function room(name, lab) {
-  R.reseed(5); const sc = base(name, VAULT, 6, { fog: [.02, .04, .06], top: [.02, .04, .06], sun: R.norm([.2, 1, .3]), sunC: [.12, .16, .2], sky: [.2, .26, .32], gnd: [.1, .13, .16], fogD: 1 / 60, indoor: true }, { room: true, jungle: lab });
+SCENES.hub = () => room('hub', false, true); // ORBIT's brain
+function room(name, lab, space) {
+  R.reseed(5); const sc = base(name, VAULT, 6, { fog: [.02, .04, .06], top: [.02, .04, .06], sun: R.norm([.2, 1, .3]), sunC: [.12, .16, .2], sky: [.2, .26, .32], gnd: [.1, .13, .16], fogD: 1 / 60, indoor: true }, { room: true, jungle: lab, space });
   const G0 = new Geo(), g = new Geo(), C = 6, h = 3;
   for (let r = 0; r < sc.rows; r++) for (let c = 0; c < sc.cols; c++) { const { x, z } = sc.xz(c, r);
     if (sc.ch(c, r) === '#') { g.box('metal', x, 0, z, C, 9, C, [.4, .44, .5], 3); continue; }
@@ -174,6 +178,7 @@ function room(name, lab) {
   if (lab) for (const z of [-9, -4.5, 1]) { tank(-13, z); tank(13, z); } else for (const z of [-9, -5.5, -1, 3]) { rack(-14, z, Math.PI / 2); rack(14, z, -Math.PI / 2); }
   const t = sc.marks.T[0]; sc.term = { x: t.x, z: t.z - 1.6 };
   g.at(tr(t.x, 0, t.z - 2), g => { g.box('metal', 0, 0, .5, 6, 1.3, 1.6, [.3, .32, .36], 2); g.box('metal', 0, 1.3, -.3, 7, 4.4, .6, [.18, .2, .23], 2); g.box('plain', 0, 1.7, .02, 6.2, 3.5, .06, glow([.03, .22, .14]), 1); for (let i = 0; i < 7; i++) g.box('plain', -1.4 + rs() * 1.2, 2.1 + i * .4, .08, 2 + rs() * 2, .12, .03, glow([.2, .95, .5]), 1); });
+  if (space) g.at(tr(t.x, 6.9, t.z - 1.6), g => { g.ball('metal', 0, 0, -.5, 1.9, 1.9, 1.2, [.3, .32, .38], 16, 10); g.ball('plain', 0, 0, .35, 1.25, 1.25, .5, glow([.75, .05, .03]), 16, 10); g.ball('plain', 0, 0, .75, .5, .5, .25, glow([1, .75, .3]), 12, 8); for (let i = 0; i < 8; i++) { const a = i * .785; g.tube('metal', [[Math.sin(a) * 1.7, Math.cos(a) * 1.7, -.4, .14], [Math.sin(a) * 4, Math.cos(a) * 2.2 + .6, -.7, .1], [Math.sin(a) * 7, 2 + Math.cos(a) * .5, -1, .1]], 6, [.2, .22, .27]); } });
   for (const s of [-1, 1]) sc.props.push({ x: t.x + s * 1.6, z: t.z - 1.8, r: 1.6, h: 5 });
   return finish(sc, G0, g);
 };
@@ -191,7 +196,7 @@ const JUNGLE = [
   '#.D#..p..##/..p.##.#',
   '#.##.wwwwwwwwww.##.#',
   '#.##.wwwwwwwwww.##.#',
-  '#....p..##/...p....#',
+  '#..#.p..##/...p....#',
   '#.#2#.p......p.###.#',
   '#.#F#...p3p....###.#',
   '#..................#',
@@ -236,7 +241,7 @@ SCENES.jungle = () => {
   const busy = (c, r) => sc.pits.some(p => p.c === c && p.r0 === r) || JCLIMB.some(k => k[0] + k[2] === c && k[1] + k[3] === r) || Object.entries(JRAMP).some(([k, d]) => { const [a, b] = k.split(','); return a - d[0] === c && b - d[1] === r; }) || 'GCFV123SD'.split('').some(k => (sc.marks[k] || []).some(m => Math.abs(m.c - c) + Math.abs(m.r - r) <= 1));
   for (let r = 0; r < sc.rows; r++) for (let c = 0; c < sc.cols; c++) { const ch = sc.ch(c, r), { x, z } = at(c, r), park = ch === 'p' || ch === '3';
     if (ch === 'w') { patch(G0, 'rubble', x - h, z - h, x + h, z + h, 6, L.at, (a, b) => mix([.6, .56, .36], [.2, .42, .34], -L.at(a, b) / 10), 3); for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (sc.ch(c + dx, r + dz) !== 'w') { const a = [x + dx * h - dz * h, z + dz * h - dx * h], b = [x + dx * h + dz * h, z + dz * h + dx * h]; G0.quad('rubble', [a[0], -1.1, a[1]], [b[0], -1.1, b[1]], [b[0], 0, b[1]], [a[0], 0, a[1]], [.5, .44, .32], 3, .4, [-dx, .1, -dz]); } continue; }
-    if (ch === '/') { const f = (a, b) => sc.floor(Math.max(x - h + .001, Math.min(x + h - .001, a)), Math.max(z - h + .001, Math.min(z + h - .001, b))); patch(G0, 'grass', x - h, z - h, x + h, z + h, 3, f, [.62, .56, .3], 2); const [a, b] = sc.ramps[c + ',' + r]; for (let i = 0; i < 6; i++) { const t = -3.7 + i * 1.5, X = x + a * t, Z = z + b * t; g.at(chain(tr(X, f(X, Z), Z), ry(a ? Math.PI / 2 : 0), rz(Math.PI / 2)), g => g.tube('rubble', [[0, -3.2, 0, .2], [0, 3.2, 0, .2]], 6, [.55, .38, .2])); } continue; }
+    if (ch === '/') { skirt(G0, sc, c, r, 'rubble', [.5, .5, .4]); const f = (a, b) => sc.floor(Math.max(x - h + .001, Math.min(x + h - .001, a)), Math.max(z - h + .001, Math.min(z + h - .001, b))); patch(G0, 'grass', x - h, z - h, x + h, z + h, 3, f, [.62, .56, .3], 2); const [a, b] = sc.ramps[c + ',' + r]; for (let i = 0; i < 6; i++) { const t = -3.7 + i * 1.5, X = x + a * t, Z = z + b * t; g.at(chain(tr(X, f(X, Z), Z), ry(a ? Math.PI / 2 : 0), rz(Math.PI / 2)), g => g.tube('rubble', [[0, -3.2, 0, .2], [0, 3.2, 0, .2]], 6, [.55, .38, .2])); } continue; }
     if (ch === '#') { const edge = r === 0 || c === 0 || r === sc.rows - 1 || c === sc.cols - 1; cliff(g, sc, c, r, edge ? 15 : 8, edge ? 26 : 13); continue; }
     const pit = sc.pits.find(p => p.c === c && p.r0 === r), dirt = park ? [.4, .56, .24] : mix([.56, .46, .27], [.46, .5, .26], rs());
     if (pit) { const n = 24, q = pit.r, E = i => { const a = i / n * 6.283185, s = Math.sin(a), k = Math.cos(a), m = h / Math.max(Math.abs(s), Math.abs(k)); return [[x + s * q, z + k * q], [x + s * m, z + k * m], [s, k]]; }; // ground with a round hole in it
@@ -282,6 +287,92 @@ SCENES.nest = () => {
   G0.at(chain(tr(0, .05, 0), rx(-Math.PI / 2)), g => web(g, 21, .11, glow([.42, .4, .52]))); // the whole floor is one giant web
   for (let i = 0; i < 14; i++) { const a = i * .449 + .2, d = 30 + rs() * 3, x = Math.sin(a) * d, z = Math.cos(a) * d; if (z > 26) continue; if (i % 3 === 0) { for (let k = 0; k < 5; k++) g.ball('plain', x + rs() * 3 - 1.5, .6 + (k > 2 ? 1 : 0), z + rs() * 3 - 1.5, .8, .95, .8, u => glow(mix([.5, .42, .62], [.85, .8, .9], u)), 9, 7); } else { g.tube('plain', [[x, 22, z, .05], [x, 6, z, .05]], 4, SILK); g.ball('plain', x, 4.6, z, .9, 1.7, .9, (u, a) => Math.sin(a * 3 + u * 22) > .2 ? [.95, .95, .9] : [.7, .7, .68], 10, 9); } }
   for (let i = 0; i < 8; i++) { const a = i * .785 + .4; if (Math.cos(a) > .85) continue; g.at(chain(tr(Math.sin(a) * 33, 8, Math.cos(a) * 33), ry(a + Math.PI), rx(-.25)), g => web(g, 6.5, .06)); }
+  return finish(sc, G0, g);
+};
+
+/* ---------- 3. the Satellite Base, up in space. l = lava ---------- */
+const BASE = [
+  '####################',
+  '#########GG#########',
+  '#..................#',
+  '#.####.#....#.####.#',
+  '#.D###.#.ll.#.#1#D.#',
+  '#.####.#....#.#C##.#',
+  '#..................#',
+  '#.llllll.##.ll##ll.#',
+  '#.ll#lll./#.ll##ll.#',
+  '#..................#',
+  '#.###wwwwwwwwww###.#',
+  '#.###wwwwwwwwww###.#',
+  '#.............#....#',
+  '#.####.pp3pp.#2###.#',
+  '#.#V...ppppp.#F###.#',
+  '#.####.####........#',
+  '#.####.###D.##/###.#',
+  '#.####.####.######.#',
+  '#........SS........#',
+  '####################'];
+const bLow = (c, r) => (r === 7 && (c === 9 || c === 10)) || (r === 8 && (c === 10 || c === 4)) || ((r === 7 || r === 8) && (c === 14 || c === 15)) || (r >= 15 && r <= 17 && c >= 7 && c <= 10) || (r >= 16 && r <= 17 && c >= 12 && c <= 17);
+const BCLIMB = [[4, 3, 0, -1, 10], [12, 4, -1, 0, 11], [3, 11, 0, 1, 9], [16, 10, 0, -1, 10], [5, 15, 1, 0, 9], [7, 17, -1, 0, 6]], BRAMP = { '9,8': [1, 0], '14,16': [0, 1] };
+const hulls = [[.72, .78, .86], [.6, .68, .78], [.8, .82, .84], [.55, .6, .72]], CY = glow([.15, .7, .95]), OR = glow([1, .5, .1]);
+function dish(g, x, y, z, s, a) { g.at(chain(tr(x, y, z), sc(s)), g => { g.tube('metal', [[0, 0, 0, .16], [0, 1.4, 0, .1]], 7, [.6, .65, .7]); g.at(chain(tr(0, 1.5, 0), ry(a), rx(.8)), g => { g.loft('metal', [[0, 0, 0, .1], [0, .12, 0, .8], [0, .45, 0, 1.5], [0, .5, 0, 1.45], [0, .2, 0, .75], [0, .1, 0, .02]], 14, [.88, .9, .95], 3); g.tube('metal', [[0, .1, 0, .05], [0, 1.2, 0, .04]], 5, [.5, .55, .6]); g.ball('plain', 0, 1.25, 0, .13, .13, .13, glow([1, .15, .08]), 7, 5); }); }); }
+/* a block of the space station: metal plates, lit windows, pipes and aerials */
+function hull(g, sc, c, r, edge) {
+  const { x, z } = sc.xz(c, r), low = sc.low(c, r), cl = sc.climbDefs.find(k => k[0] === c && k[1] === r), h = low ? LOW : cl ? cl[4] : edge ? 9 + rs() * 5 : 8 + rs() * 5, H = [], q = sc.cell / 4, col = pickc(hulls);
+  for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const k = low || cl ? h : h * (.75 + rs() * .25); H.push([j, i, k]); g.box('metal', x + i * q, 0, z + j * q, q * 2, k, q * 2, col, 4.5, 'metal', low || cl ? [.5, .58, .66] : [.36, .4, .48]); if (low || cl) continue;
+    const u = rs(), X = x + i * q, Z = z + j * q; if (u < .16) dish(g, X, k, Z, .8 + rs() * .5, rs() * 6); else if (u < .4) { g.tube('metal', [[X, k, Z, .1], [X, k + 2 + rs() * 3, Z, .04]], 5, [.7, .72, .75]); g.ball('plain', X, k + 2, Z, .16, .16, .16, glow([1, .15, .1]), 6, 4); } else if (u < .6) g.box('metal', X, k, Z, 2, .9, 1.4, [.5, .55, .62], 2); }
+  if (!edge) sc.hts[c + ',' + r] = H.sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(v => v[2]);
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { if (/[#D]/.test(sc.ch(c + dx, r + dz)) || (cl && cl[2] === dx && cl[3] === dz)) continue; g.at(chain(tr(x + dx * sc.cell / 2, 0, z + dz * sc.cell / 2), ry(Math.atan2(dx, dz))), g => {
+      g.box('plain', 0, .35, .03, 8.8, .16, .07, rs() < .75 ? CY : OR, 1); if (rs() < .55) for (let i = -1; i <= 1; i++) g.box('plain', i * 2.7, 2.6, .03, 1.9, 1.1, .08, rs() < .6 ? glow(pickc([[1, .8, .45], [.4, .8, 1], [.3, .55, .8]])) : [.05, .07, .1], 1); else { for (const o of [-3, -2.4, 2.7]) g.tube('metal', [[o, 0, .3, .2], [o, 4.8, .3, .2], [o + .5, 5.3, .1, .2]], 7, pickc([[.75, .42, .15], [.5, .56, .64], [.7, .2, .15]])); g.box('metal', .3, 1.3, .15, 2.4, 1.9, .4, [.4, .46, .54], 2); for (let i = 0; i < 5; i++) g.box('plain', -.5 + i * .4, 2.5, .37, .2, .2, .05, glow(pickc([[1, .2, .1], [.2, 1, .4], [1, .8, .2]])), 1); } }); }
+}
+const crust = (a, b) => { const n = Math.sin(a * .9 + Math.sin(b * .7) * 2) + Math.sin(b * 1.1 + Math.sin(a * .5) * 2.4); return n > .9 ? glow([1, .82, .25]) : n > -.4 ? glow([1, .36, .04]) : glow([.42, .07, .02]); };
+SCENES.base = () => {
+  R.reseed(3003); const sc = base('base', BASE, 9, { fog: [.055, .07, .13], top: [.01, .012, .035], sun: R.norm([.55, 1, .35]), sunC: [1, .95, .86], sky: [.42, .5, .68], gnd: [.24, .22, .28], fogD: 1 / 130, space: true }, { big: true, space: true, low: bLow, ramps: BRAMP, climbDefs: BCLIMB, need: [8, 15] });
+  const G0 = new Geo(), g = new Geo(), C = sc.cell, h = C / 2, at = (c, r) => sc.xz(c, r);
+  const la = at(5, 10), lb = at(14, 11), L = sc.lake = { x0: la.x - h, x1: lb.x + h, z0: la.z - h, z1: lb.z + h, y: LAKE }; L.at = (x, z) => -1 + (BED + 1) * Math.max(0, Math.min(1, Math.min(x - L.x0, L.x1 - x, z - L.z0, L.z1 - z) / 6));
+  sc.lava = []; const LV = new Geo();
+  for (let r = 0; r < sc.rows; r++) for (let c = 0; c < sc.cols; c++) { const ch = sc.ch(c, r), { x, z } = at(c, r), park = ch === 'p' || ch === '3';
+    const rim = (k, col, y) => { for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (sc.ch(c + dx, r + dz) !== k) { const a = [x + dx * h - dz * h, z + dz * h - dx * h], b = [x + dx * h + dz * h, z + dz * h + dx * h]; G0.quad('metal', [a[0], y, a[1]], [b[0], y, b[1]], [b[0], 0, b[1]], [a[0], 0, a[1]], col, 3, .4, [-dx, .1, -dz]); if (sc.ch(c + dx, r + dz) !== '#') g.box('plain', x + dx * (h + .15), 0, z + dz * (h + .15), dx ? .3 : C, .1, dz ? .3 : C, k === 'l' ? glow([1, .7, .1]) : CY, 1); } };
+    if (ch === 'w') { patch(G0, 'metal', x - h, z - h, x + h, z + h, 6, L.at, (a, b) => mix([.6, .7, .78], [.2, .4, .5], -L.at(a, b) / 10), 3); rim('w', [.6, .66, .72], -1.1); continue; }
+    if (ch === 'l') { sc.lava.push({ x, z }); patch(LV, 'plain', x - h, z - h, x + h, z + h, 8, () => -.35, crust, 1); rim('l', [.4, .16, .1], -.5); continue; }
+    if (ch === '/') { skirt(G0, sc, c, r, 'metal', [.5, .56, .64]); const f = (a, b) => sc.floor(Math.max(x - h + .001, Math.min(x + h - .001, a)), Math.max(z - h + .001, Math.min(z + h - .001, b))); patch(G0, 'metal', x - h, z - h, x + h, z + h, 3, f, [.62, .68, .76], 3); const [a, b] = sc.ramps[c + ',' + r]; for (let i = 0; i < 4; i++) { const t = -3.2 + i * 2.1, X = x + a * t, Z = z + b * t; g.at(chain(tr(X, f(X, Z) + .05, Z), ry(Math.atan2(a, b)), rx(-Math.atan(LOW / C))), g => { for (const s of [-1, 1]) g.at(chain(tr(s * .75, 0, 0), ry(-s * .7)), g => g.box('plain', 0, 0, 0, 2, .06, .35, glow([1, .75, .15]), 1)); }); } continue; }
+    if (ch === '#') { hull(g, sc, c, r, r === 0 || c === 0 || r === sc.rows - 1 || c === sc.cols - 1); continue; }
+    if (park) patch(G0, 'grass', x - h, z - h, x + h, z + h, 3, () => 0, [.36, .62, .3], 3); else G0.quad('metal', [x - h, 0, z + h], [x + h, 0, z + h], [x + h, 0, z - h], [x - h, 0, z - h], pickc([[.5, .55, .62], [.55, .6, .68], [.46, .5, .58]]), 3, 3, [0, 1, 0]);
+    if (park) { for (let i = 0; i < 3; i++) { const a = x + (rs() - .5) * 7.5, b = z + (rs() - .5) * 7.5; if (ch === '3' && Math.hypot(a - x, b - z) < 3) continue; rs() < .7 ? fern(g, a, b, .6 + rs()) : mushroom(g, a, b, .8 + rs()); } continue; } // ORBIT's garden: the last green place
+    if (ch === '.' && rs() < .3) G0.quad('plain', [x - .14, .02, z + 1.6], [x + .14, .02, z + 1.6], [x + .14, .02, z - 1.6], [x - .14, .02, z - 1.6], CY, 1, 1, [0, 1, 0]);
+  }
+  sc.lavaMesh = LV.done();
+  for (const [c0, r0, c1] of [[10, 7, 14], [10, 17, 12]]) { const a = at(c0, r0), b = at(c1, r0), x0 = a.x + h - .4, x1 = b.x - h + .4, z0 = a.z - 2.2, z1 = a.z + 2.2; sc.decks.push({ x0, x1, z0, z1, y: LOW + .1 }); g.box('metal', (x0 + x1) / 2, LOW - .3, a.z, x1 - x0, .4, 4.4, [.62, .68, .76], 2.5); for (const s of [-1, 1]) g.box('plain', (x0 + x1) / 2, LOW + .1, a.z + s * 2.2, x1 - x0, .4, .14, CY, 1); }
+  // laser fences: two posts and three beams that switch on and off
+  sc.lasers = [[1, 10], [18, 11], [6, 4], [13, 4], [6, 16], [18, 7.5]].map(([c, r], i) => { const p = at(c, r); for (const s of [-1, 1]) { g.box('metal', p.x + s * 4.2, 0, p.z, .6, 3.7, .8, [.24, .27, .33], 1.5); g.box('plain', p.x + s * 4.2, 3.7, p.z, .5, .3, .6, glow([1, .1, .1]), 1); } return { ...p, t: i * 1.3 }; });
+  // Tex's rocket, parked near the start
+  const rk = at(13.6, 18.2); g.at(tr(rk.x, 0, rk.z), g => { g.loft('metal', smooth3([[0, 1.2, 0, .9], [0, 2.4, 0, 1.45], [0, 5.5, 0, 1.4], [0, 8, 0, .85], [0, 9.6, 0, .02]]), 16, u => u > .7 ? [.95, .3, .15] : [.94, .93, .88], 2); g.tube('metal', [[0, .3, 0, .95], [0, 1.3, 0, .6]], 12, [.3, .3, .34]); for (let i = 0; i < 3; i++) g.at(ry(i * 2.094 + .5), g => g.loft('metal', [[0, 3.2, 1.3, .06, .1], [0, 1.6, 1.9, .08, .7], [0, 0, 2.5, .1, .5]], 6, [.95, .3, .15], 1)); g.ball('plain', 0, 5.6, -1.25, .5, .5, .25, glow([.4, .85, 1]), 12, 8); }); sc.props.push({ x: rk.x, z: rk.z, r: 1.7, h: 9 });
+  // the bottom of the cooling tank: humming computers and pipes
+  g.at(tr(0, BED, 0), g => { for (let i = 0; i < 20; i++) { const x = L.x0 + 7 + rs() * (L.x1 - L.x0 - 14), z = L.z0 + 6.5 + rs() * (L.z1 - L.z0 - 13); g.box('metal', x, 0, z, 1.4, 1.2 + rs() * 1.6, 1.4, [.22, .28, .36], 2); for (let k = 0; k < 3; k++) g.box('plain', x, .3 + k * .35, z + .72, .9, .12, .04, glow(pickc([[.2, 1, .5], [.2, .7, 1], [1, .6, .2]])), 1); } });
+  sc.water = mesh(g => patch(g, 'plain', L.x0, L.z0, L.x1, L.z1, 1, () => LAKE, [1, 1, 1], 12));
+  sc.eggs = [[4, 8], [11.5, 10.5], [4, 3], [16, 10], [15, 7.5]].map(p => at(...p));
+  sc.doors = [[2, 4, -1, 0, 'friend'], [10, 16, 1, 0, 'trap'], [17, 4, 1, 0, 'loot']].map(([c, r, nx, nz, kind]) => { const m = at(c, r); return { key: c + ',' + r, kind, nx, nz, cx: m.x, cz: m.z, x: m.x + nx * h, z: m.z + nz * h }; });
+  sc.trail = [[8.7, 8], [9.3, 8], [10, 8], [10, 7], [11, 7], [12, 7], [13, 7], [14, 7], [14, 15.7], [14, 16.3], [14, 17], [12.5, 17], [11, 17], [9.5, 17], [7, 10.5], [8, 10.5], [10, 10.5], [13, 10.5], [3, 7.5], [5.5, 7.5]].map(p => at(...p));
+  const k = sc.marks['3'][0]; sc.crane = { x: k.x, z: k.z, y: 5.6 }; g.at(tr(k.x - 4, 0, k.z), g => { g.tube('metal', [[0, 0, 0, .9], [0, .8, 0, .7]], 10, [.3, .34, .4]); g.tube('metal', [[0, .6, 0, .4], [-.6, 5, 0, .35]], 8, [.95, .6, .1]); g.ball('metal', -.6, 5, 0, .6, .6, .6, [.3, .34, .4], 10, 7); g.tube('metal', [[-.6, 5, 0, .33], [2.2, 9.4, 0, .26]], 8, [.95, .6, .1]); g.ball('metal', 2.2, 9.4, 0, .42, .42, .42, [.3, .34, .4], 9, 6); g.tube('metal', [[2.2, 9.4, 0, .22], [4, 8.8, 0, .18]], 7, [.95, .6, .1]); }); sc.props.push({ x: k.x - 4, z: k.z, r: .8, h: 6 }); // a robot arm that holds on tight
+  footprints(sc, [[6, 12], [6, 14], [3.6, 14]]);
+  sc.vents = [[8, 12], [11, 9], [16, 6]].map(p => at(...p)); sc.vents.forEach((v, i) => { v.t = i * 1.3; G0.quad('metal', [v.x - 1.3, .03, v.z + 1.3], [v.x + 1.3, .03, v.z + 1.3], [v.x + 1.3, .03, v.z - 1.3], [v.x - 1.3, .03, v.z - 1.3], [.3, .16, .12], 1, 1, [0, 1, 0]); });
+  sc.fallZones = [[4, 9], [3, 6], [16, 9], [16, 12], [12, 2]].map(p => at(...p));
+  sc.spawns = [['bot', 12, 12], ['bot', 6, 13], ['slime', 8, 14], ['carno', 16, 15], ['bot', 1, 13], ['bot', 18, 13], ['bot', 8, 6], ['bot', 11, 6.2], ['slime', 5, 9], ['giga', 9.5, 5.5], ['bot', 1, 6], ['slime', 17, 12], ['rex', 4, 2.4], ['bot', 13, 9], ['bot', 18, 6], ['giga', 16, 2.4], ['bot', 13, 2.4], ['carno', 6, 2.4], ['bot', 1, 3], ['carno', 3, 6], ['slime', 8, 9], ['drone', 9, 13], ['drone', 4, 9], ['drone', 15, 9], ['drone', 10, 3], ['drone', 17, 14.6]].map(([type, c, r]) => ({ type, ...at(c, r), ram: null, col: type === 'slime' ? [1, .42, .06] : null }));
+  sc.friends = [[5, 12], [11, 14], [2, 9], [16, 12]].map(p => at(...p));
+  gateway(sc, g, G0, [.5, .56, .64]);
+  return finish(sc, G0, g);
+};
+const smooth3 = P => { const o = []; for (let i = 0; i < P.length - 1; i++) for (let j = 0; j < 3; j++) { const t = j / 3; o.push(P[i].map((v, k) => v + (P[i + 1][k] - v) * t)); } o.push(P[P.length - 1]); return o; };
+/* ---------- the launch pad, where ORBIT's robot T. rex guards the off switch ---------- */
+SCENES.pad = () => {
+  R.reseed(717); const sc = base('pad', ARENA, 7, { fog: [.08, .06, .13], top: [.012, .012, .04], sun: R.norm([-.35, 1, .5]), sunC: [.95, .88, .85], sky: [.45, .46, .62], gnd: [.26, .18, .2], fogD: 1 / 120, space: true }, { arena: true, space: true, pools: [] });
+  const G0 = new Geo(), g = new Geo(), C = 7, h = C / 2;
+  for (let r = 0; r < sc.rows; r++) for (let c = 0; c < sc.cols; c++) { const { x, z } = sc.xz(c, r);
+    if (sc.ch(c, r) === '#') { const d = Math.hypot(x, z), t = 4 + Math.max(0, d - 33) * .35 + rs() * 3, col = pickc(hulls); g.box('metal', x, 0, z, C, t, C, col, 4); if (Math.abs(x) > 8 || z > 0) { if (rs() < .3) dish(g, x, t, z, 1 + rs(), Math.atan2(-x, -z)); else if (rs() < .5) { g.box('metal', x, t, z, 3, 3 + rs() * 4, 3, [.3, .34, .42], 2); g.box('plain', x, t + 1.4, z, 3.1, .3, 3.1, rs() < .5 ? OR : CY, 1); } } const a = Math.atan2(-x, -z); g.at(chain(tr(x, 0, z), ry(Math.round(a / (Math.PI / 2)) * Math.PI / 2)), g => g.box('plain', 0, 1.4, h + .04, 6.4, .3, .08, OR, 1)); continue; }
+    G0.quad('metal', [x - h, 0, z + h], [x + h, 0, z + h], [x + h, 0, z - h], [x - h, 0, z - h], pickc([[.44, .47, .55], [.4, .43, .5]]), 2, 2, [0, 1, 0]); }
+  for (const [d, w, c] of [[25, .5, glow([1, .65, .08])], [12, .35, CY], [5, .3, CY]]) for (let i = 0; i < 48; i++) { if (d === 25 && i % 2) continue; const a = i / 48 * 6.283, b = (i + 1) / 48 * 6.283, P = (q, e) => [Math.sin(q) * e, .03, Math.cos(q) * e]; G0.quad('plain', P(a, d), P(b, d), P(b, d + w), P(a, d + w), c, 1, 1, [0, 1, 0]); }
+  // the big red off switch
+  g.at(tr(0, 0, -34), g => { g.box('metal', 0, 0, 0, 9, 7, 2, [.3, .33, .4], 3); g.box('plain', 0, 1.4, 1.02, 6.4, 4.6, .1, glow([1, .7, .1]), 1); g.box('metal', 0, 1.8, 1.1, 5.6, 3.8, .2, [.2, .22, .28], 2); g.ball('plain', 0, 3.7, 1.4, 1.5, 1.5, .8, glow([1, .08, .05]), 18, 10); });
   return finish(sc, G0, g);
 };
 })();
