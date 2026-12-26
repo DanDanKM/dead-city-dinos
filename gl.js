@@ -3,9 +3,9 @@
    one sun with real shadows on the ground, a few glowing point lights, and billboard particles. No libraries.
    Draws into its own canvas (R.cv); modes copy that onto the 2D game canvas and draw the buttons and hearts on top.
    Forward is +z in a model; yaw a points along (sin a, cos a). */
-const R = {};
+const R = window.R = {};
 (() => {
-const RW = R.W = 896, RH = R.H = Math.round(896 * G.H / G.W);
+let RW, RH; const sized = w => { RW = R.W = w; RH = R.H = Math.round(w * G.H / G.W); }; sized(1344); // sharp to start with; R.pace lowers it on a slow device
 const cv = R.cv = document.createElement('canvas'); cv.width = RW; cv.height = RH;
 const gl = R.gl = cv.getContext('webgl', { antialias: true, stencil: true, alpha: false, powerPreference: 'high-performance' });
 if (!gl) { console.error('No WebGL on this device'); return; }
@@ -58,17 +58,28 @@ void main() {
 }`, `
 varying vec3 vN, vC, vW; varying vec2 vU;
 uniform sampler2D uT; uniform vec3 uSun, uSunC, uSky, uGnd, uFog, uEye, uGlow, uRim; uniform vec4 uTint, uLP[${NL}]; uniform vec3 uLC[${NL}];
-uniform float uFogD, uShadow;
+uniform float uFogD, uShadow, uCut, uIn; uniform vec3 uHero;
+float grain() { vec2 p = floor(mod(gl_FragCoord.xy, 4.)), q = floor(p / 2.), r = p - 2. * q; return (4. * mod(2. * r.x + 3. * r.y, 4.) + mod(2. * q.x + 3. * q.y, 4.) + .5) / 16.; }
 void main() {
   float d = distance(vW, uEye), f = 1. - exp(-pow(d * uFogD, 2.));
   if (uShadow > .5) { gl_FragColor = vec4(.03, .02, .06, .42 * (1. - f)); return; }
+  if (uCut > .5 && (uCut < 2.5 || vW.y > uHero.y - 1.)) { // nothing may hide the rider: uCut 1 = buildings, 2 = creatures, 3 = the ground (only ramps and hills higher than the rider)
+    if (uCut == 2.) { if (smoothstep(2.5, 5., d) < grain()) discard; }
+    else {
+      if (uCut == 1. && uIn > .02 && dot(vN, uEye - vW) < 0.) discard; // the camera is inside a wall: look straight out through it
+      vec3 a = uHero - uEye; float L = length(a); a /= L; float t = dot(vW - uEye, a);
+      if (t < L - 1.6 && smoothstep(.75, 1.1, length(vW - uEye - a * t) / mix(.7 + 3. * t / L, 26., uIn * uIn)) < grain()) discard; // a soft round window in anything between
+    }
+  }
   vec3 c;
   if (vC.r >= 1.99) c = (vC - 2.) * 1.15; // colours stored +2 glow by themselves (eyes, lamps, screens)
   else {
-    vec3 n = normalize(vN), l = mix(uGnd, uSky, n.y * .5 + .5) + uSunC * max(dot(n, uSun), 0.);
+    vec3 n = normalize(vN), v3 = normalize(uEye - vW); float ch = uCut == 1. || uCut == 3. ? 0. : 1., s = dot(n, uSun); // creatures and people get softer light and a gentle shine
+    vec3 l = mix(uGnd, uSky, n.y * .5 + .5) + uSunC * max(mix(s, s * .72 + .28, ch), 0.);
     for (int i = 0; i < ${NL}; i++) { vec3 v = uLP[i].xyz - vW; l += uLC[i] * max(dot(n, normalize(v)) * .6 + .4, 0.) / (1. + dot(v, v) * uLP[i].w); }
     c = texture2D(uT, vU).rgb * 2. * vC * uTint.rgb * l;
-    c += uRim * pow(1. - abs(dot(n, normalize(uEye - vW))), 2.5);
+    float e = 1. - abs(dot(n, v3)); c += uRim * pow(e, 2.5);
+    c += ch * (uSunC * .16 * pow(max(dot(n, normalize(uSun + v3)), 0.), 26.) + uSky * .16 * e * e * e);
   }
   c += uGlow;
   gl_FragColor = vec4(mix(c, uFog, f), uTint.a);
@@ -107,7 +118,8 @@ const tex = (n, paint, repeat = true) => {
 };
 let seed = 7; const rs = R.rs = () => (seed = (seed * 16807) % 2147483647) / 2147483647; R.reseed = s => { seed = s; };
 const grey = v => `rgb(${v|0},${v|0},${v|0})`;
-const noise = (g, n, base, amp, step = 2) => { for (let y = 0; y < n; y += step) for (let x = 0; x < n; x += step) { g.fillStyle = grey(base + (rs() - .5) * amp); g.fillRect(x, y, step, step); } };
+const noise = (g, n, base, amp, step = 2) => { const d = g.createImageData(n, n), A = d.data, m = Math.ceil(n / step), v = Array.from({ length: m * m }, () => base + (rs() - .5) * amp); // soft grain: random points with smooth blends between them, so nothing looks like square blocks up close
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const X = x / step, Y = y / step, i = X | 0, j = Y | 0, f = X - i, h = Y - j, q = (a, b) => v[(b % m) * m + a % m], c = (q(i, j) * (1 - f) + q(i + 1, j) * f) * (1 - h) + (q(i, j + 1) * (1 - f) + q(i + 1, j + 1) * f) * h + (Math.random() - .5) * amp * .5, k = (y * n + x) * 4; A[k] = A[k + 1] = A[k + 2] = c; A[k + 3] = 255; } g.putImageData(d, 0, 0); };
 const blots = (g, n, count, r, col) => { for (let i = 0; i < count; i++) { const x = rs() * n, y = rs() * n, q = r * (.4 + rs()); for (const dx of [-n, 0, n]) for (const dy of [-n, 0, n]) { const gr = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, q); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x + dx - q, y + dy - q, q * 2, q * 2); } } };
 const cracks = (g, n, count, col) => { g.strokeStyle = col; for (let i = 0; i < count; i++) { let x = rs() * n, y = rs() * n, a = rs() * 7; g.lineWidth = 1 + rs() * 1.5; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 9; k++) { a += (rs() - .5) * 1.5; x += Math.cos(a) * n * .05; y += Math.sin(a) * n * .05; g.lineTo(x, y); } g.stroke(); } };
 R.MATS = ['plain', 'skin', 'facade', 'brick', 'road', 'grass', 'metal', 'rubble'];
@@ -155,13 +167,15 @@ class Geo {
   loft(mat, rings, seg, col, tile = 2) { const k = R.MATS.indexOf(mat), n = rings.length, P = [], C = []; let side = null;
     rings.forEach((r, i) => { let i0 = Math.max(0, i - 1), i1 = Math.min(n - 1, i + 1), dv = sub(rings[i1], rings[i0]); while (Math.hypot(dv[0], dv[1], dv[2]) < 1e-5 && (i0 > 0 || i1 < n - 1)) { i0 = Math.max(0, i0 - 1); i1 = Math.min(n - 1, i1 + 1); dv = sub(rings[i1], rings[i0]); } const t = norm(dv); // end caps repeat a point: look further along
       side = side ? norm(sub(side, t.map(v => v * dot(side, t)))) : norm(cross(Math.abs(t[1]) > .9 ? [0, 0, -1] : [0, 1, 0], t)); const up = cross(t, side), row = [], cr = [], ry = r[4] ?? r[3];
-      for (let j = 0; j <= seg; j++) { const g = j / seg * Math.PI * 2, c = Math.cos(g) * r[3], s = Math.sin(g) * ry; const p = [0, 1, 2].map(q => r[q] + side[q] * c + up[q] * s); row.push(p); cr.push(typeof col === 'function' ? col(i / (n - 1), g, p) : col); }
+      for (let j = 0; j <= seg; j++) { const g = j / seg * Math.PI * 2, q = r[5] || 1, k = v => q === 1 ? v : Math.sign(v) * Math.pow(Math.abs(v), q), c = k(Math.cos(g)) * r[3], s = k(Math.sin(g)) * ry; const p = [0, 1, 2].map(q => r[q] + side[q] * c + up[q] * s); row.push(p); cr.push(typeof col === 'function' ? col(i / (n - 1), g, p) : col); }
       P.push(row); C.push(cr); });
     const N = P.map((row, i) => row.map((p, j) => { const a = P[Math.max(0, i - 1)][j], b = P[Math.min(n - 1, i + 1)][j], c = row[j === 0 ? seg - 1 : j - 1], d = row[j === seg ? 1 : j + 1]; let m = norm(cross(sub(b, a), sub(d, c))); if (!isFinite(m[0]) || dot(m, m) < .5) m = [0, 1, 0]; const o = sub(p, rings[i]); return dot(m, o) < 0 ? m.map(v => -v) : m; }));
     let len = 0; for (let i = 0; i < n - 1; i++) { const l2 = len + Math.hypot(...sub(rings[i + 1], rings[i]).slice(0, 3)); for (let j = 0; j < seg; j++) for (const [q, w] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) this.vert(k, P[i + q][j + w], N[i + q][j + w], (j + w) / seg * tile, (q ? l2 : len) * .8, C[i + q][j + w]); len = l2; }
     return this; }
   tube(mat, pts, seg, col) { const a = pts[0], b = pts[pts.length - 1]; return this.loft(mat, [[a[0], a[1], a[2], .001], ...pts, [b[0], b[1], b[2], .001]], seg, col, 1); }
   ball(mat, x, y, z, rx, ry, rz, col, seg = 10, rows = 7) { const g = []; for (let i = 0; i <= rows; i++) { const a = i / rows * Math.PI; g.push([x, y, z - Math.cos(a) * rz, Math.max(.0005, Math.sin(a) * rx), Math.max(.0005, Math.sin(a) * ry)]); } return this.loft(mat, g, seg, col, 1); }
+  /* like box, with soft round edges: for bags, packs and guns */
+  rbox(mat, x, y, z, w, h, d, col, r = .25) { const e = Math.min(w, h, d) * r, a = w / 2, b = h / 2, c = d / 2, Y = y + b, q = .38; return this.loft(mat, [[x, Y, z - c, .001, .001, q], [x, Y, z - c, a - e, b - e, q], [x, Y, z - c + e * .3, a - e * .3, b - e * .3, q], [x, Y, z - c + e, a, b, q], [x, Y, z + c - e, a, b, q], [x, Y, z + c - e * .3, a - e * .3, b - e * .3, q], [x, Y, z + c, a - e, b - e, q], [x, Y, z + c, .001, .001, q]], 20, col, 1); }
   cone(mat, x, y, z, r, h, col, seg = 6) { return this.loft(mat, [[x, y, z, r], [x, y + h, z, .01]], seg, col, 1); }
   done() { const parts = []; this.v.forEach((a, mat) => { if (!a.length) return; const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(a), gl.STATIC_DRAW); parts.push({ mat, buf, n: a.length / 11 }); }); this.v = null; return { parts }; }
 }
@@ -176,7 +190,11 @@ R.begin = (eye, at, fov, e) => {
   const f = norm(sub(at, eye)), r = norm(cross(f, [0, 1, 0])), u = cross(r, f), V = [r[0],u[0],-f[0],0, r[1],u[1],-f[1],0, r[2],u[2],-f[2],0, -dot(r,eye),-dot(u,eye),dot(f,eye),1];
   cam = R.cam = { eye, f, r, u, t: Math.tan(fov / 2), VP: M.mul(M.persp(fov, RW / RH, .3, 260), V) }; env = e; q = []; ghosts = []; lights = []; puffs = [];
 };
-R.draw = (mesh, m, o) => { (o && o.a < 1 ? ghosts : q).push({ mesh, m, o: o || NOOPT, pl: R.plane }); };
+R.draw = (mesh, m, o) => { (o && o.a < 1 ? ghosts : q).push({ mesh, m, o: o || NOOPT, pl: R.plane, cut: R.cut }); };
+R.cut = 0; // what is being drawn: 1 = scenery, 2 = creatures, 0 = everything else (see uCut). R.hero = the rider's middle, R.inside = how far the camera has gone into a wall, 0 to 1
+R.hero = [0, 0, 0]; R.inside = 0;
+/* call once a frame with the time it took: a device that can't keep up gets a slightly less sharp picture, never a jerky one */
+let slow = 0, frames = 0, late = 0; R.pace = ms => { if (ms > 100 || document.hidden) return; frames++; slow += ms; if (frames < 90) return; const a = slow / frames; frames = slow = 0; late = a > 21 ? late + 1 : 0; if (late > 2 && RW > 896) { late = 0; sized(Math.max(896, Math.round(RW * .84 / 8) * 8)); cv.width = RW; cv.height = RH; } };
 R.plane = 0; // set to the floor height under a thing before drawing it, so its shadow lands there
 const NOOPT = {}, ID = M.id(), W3 = [1, 1, 1], Z3 = [0, 0, 0], NB = [0, 0, -1e3, 1e3];
 R.light = (x, y, z, c, r = 8) => { const d = Math.hypot(x - cam.eye[0], z - cam.eye[2]); lights.push({ x, y, z, c, k: 6 / (r * r), d }); };
@@ -187,7 +205,7 @@ R.flat = (kind, x, z, s, c, a, rot = 0, y = .09) => { if (puffs.length < MAXP) p
 R.project = (x, y, z) => { const p = M.pt(cam.VP, x, y, z); return p[3] < .3 ? null : { x: (p[0] / p[3] * .5 + .5) * G.W, y: (.5 - p[1] / p[3] * .5) * G.H, d: p[3] }; };
 R.ray = (px, py) => { const x = (px / G.W * 2 - 1) * cam.t * RW / RH, y = (1 - py / G.H * 2) * cam.t; return norm([0, 1, 2].map(i => cam.f[i] + cam.r[i] * x + cam.u[i] * y)); };
 function mesh(d) {
-  const o = d.o, u = solid.u; gl.uniformMatrix4fv(u.uM, false, d.m || ID); gl.uniform4fv(u.uBend, o.bend || NB); gl.uniform1f(u.uPl, d.pl);
+  const o = d.o, u = solid.u; gl.uniformMatrix4fv(u.uM, false, d.m || ID); gl.uniform4fv(u.uBend, o.bend || NB); gl.uniform1f(u.uPl, d.pl); gl.uniform1f(u.uCut, d.cut || 0);
   const t = o.tint || W3; gl.uniform4f(u.uTint, t[0], t[1], t[2], o.a ?? 1); gl.uniform3fv(u.uGlow, o.glow || Z3); gl.uniform3fv(u.uRim, o.rim || Z3);
   for (const p of d.mesh.parts) { gl.bindTexture(gl.TEXTURE_2D, TEX[p.mat]); gl.bindBuffer(gl.ARRAY_BUFFER, p.buf);
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 44, 0); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 44, 12); gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 44, 24); gl.vertexAttribPointer(3, 3, gl.FLOAT, false, 44, 32); gl.drawArrays(gl.TRIANGLES, 0, p.n); }
@@ -199,7 +217,7 @@ R.end = time => {
   gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
   let u = solid.u; gl.useProgram(solid.p); attrs(4);
   gl.uniformMatrix4fv(u.uVP, false, cam.VP); gl.uniform3fv(u.uSun, env.sun); gl.uniform3fv(u.uSunC, env.sunC); gl.uniform3fv(u.uSky, env.sky); gl.uniform3fv(u.uGnd, env.gnd);
-  gl.uniform3fv(u.uFog, env.fog); gl.uniform1f(u.uFogD, env.fogD); gl.uniform3fv(u.uEye, cam.eye); gl.uniform1f(u.uShadow, 0);
+  gl.uniform3fv(u.uFog, env.fog); gl.uniform1f(u.uFogD, env.fogD); gl.uniform3fv(u.uEye, cam.eye); gl.uniform1f(u.uShadow, 0); gl.uniform3fv(u.uHero, R.hero); gl.uniform1f(u.uIn, R.inside);
   lights.sort((a, b) => a.d - b.d); const lp = new Float32Array(NL * 4), lc = new Float32Array(NL * 3); lights.slice(0, NL).forEach((l, i) => { lp.set([l.x, l.y, l.z, l.k], i * 4); lc.set(l.c, i * 3); }); gl.uniform4fv(u.uLP, lp); gl.uniform3fv(u.uLC, lc);
   for (const d of q) mesh(d);
   // sky, only where nothing was drawn

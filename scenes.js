@@ -60,8 +60,8 @@ function base(name, map, cell, env, o = {}) {
     for (const d of sc.decks) if (y >= d.y - 1.3 && x > d.x0 && x < d.x1 && z > d.z0 && z < d.z1) h = Math.max(h, d.y); return h; };
   sc.solid = (x, z) => { const q = sc.cr(x, z); return sc.wall(q.c, q.r); };
   map.forEach((row, r) => [...row].forEach((ch, c) => { if (!/[#.pwl/]/.test(ch)) (sc.marks[ch] = sc.marks[ch] || []).push({ ...sc.xz(c, r), c, r }); }));
-  sc.mini = document.createElement('canvas'); sc.mini.width = cols * 8; sc.mini.height = rows * 8; const g = sc.mini.getContext('2d');
-  map.forEach((row, r) => [...row].forEach((ch, c) => { g.fillStyle = ch === 'l' ? '#ff6a1a' : ch === '#' ? (sc.space ? '#263242' : sc.jungle ? '#1d3320' : '#2b2622') : ch === 'p' || ch === '3' ? '#5f7d43' : ch === 'w' ? '#2f8aa5' : ch === '/' ? '#c9a45a' : '#9c8c78'; g.fillRect(c * 8, r * 8, 8, 8); }));
+  sc.mini = document.createElement('canvas'); sc.mini.width = cols * 24; sc.mini.height = rows * 24; const g = sc.mini.getContext('2d');
+  map.forEach((row, r) => [...row].forEach((ch, c) => { g.fillStyle = ch === 'l' ? '#ff6a1a' : ch === '#' ? (sc.space ? '#263242' : sc.jungle ? '#1d3320' : '#2b2622') : ch === 'p' || ch === '3' ? '#5f7d43' : ch === 'w' ? '#2f8aa5' : ch === '/' ? '#c9a45a' : '#9c8c78'; g.fillRect(c * 24, r * 24, 25, 25); if (ch === '#') { g.fillStyle = sc.space ? '#4a5d78' : sc.jungle ? '#35593a' : '#57493f'; g.fillRect(c * 24 + 3, r * 24 + 3, 18, 18); } }));
   return sc;
 }
 /* ---------- props ---------- */
@@ -102,7 +102,7 @@ function vines(g, sc, c, r, x, z, h, cl) {
 function skirt(g, sc, c, r, mat, col) { const [a, b] = sc.ramps[c + ',' + r], { x, z } = sc.xz(c, r), h = sc.cell / 2; for (const s of [-1, 1]) { const px = x + b * h * s, pz = z + a * h * s, A = [px - a * h, 0, pz - b * h], B = [px + a * h, 0, pz + b * h], T = [px + a * h, LOW, pz + b * h], n = [b * s, 0, a * s]; g.quad(mat, A, B, T, A, col, 3, 2, n); g.quad(mat, B, A, A, T, col, 3, 2, n); } }
 function patch(g, mat, x0, z0, x1, z1, n, f, col, uv) { const dx = (x1 - x0) / n, dz = (z1 - z0) / n; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const a = x0 + i * dx, b = z0 + j * dz, c = a + dx, d = b + dz, m = [a + dx / 2, b + dz / 2]; g.quad(mat, [a, f(a, d), d], [c, f(c, d), d], [c, f(c, b), b], [a, f(a, b), b], typeof col === 'function' ? col(...m) : col, uv / n, uv / n, R.norm([(f(a, m[1]) - f(c, m[1])) / dx, 1, (f(m[0], b) - f(m[0], d)) / dz]), i * uv / n, j * uv / n); } }
 const heapAt = (g, x, y, z) => g.at(tr(x, y, z), g => { for (let i = 0; i < 2; i++) { const s = .5 + rs() * .9; g.box('rubble', (rs() - .5) * 2.4, -.1, (rs() - .5) * 2.4, s * 1.4, s, s, [.55, .5, .45], 2); } });
-function finish(sc, ground, stuff) { sc.ground = ground.done(); sc.stuff = stuff.done(); sc.draw = () => { R.draw(sc.ground, null, { noShadow: true }); R.draw(sc.stuff, null); }; return sc; }
+function finish(sc, ground, stuff) { sc.ground = ground.done(); sc.stuff = stuff.done(); sc.draw = () => { R.cut = 3; R.draw(sc.ground, null, { noShadow: true }); R.cut = 1; R.draw(sc.stuff, null); R.cut = 0; }; return sc; }
 
 /* ---------- 1. the Ruined City ---------- */
 SCENES.city = () => {

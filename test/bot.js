@@ -27,7 +27,7 @@ function think(S, o) {
     go(S, foe.x, foe.z, 11); return; }
   const c = G.prog[S.world]; if (o.secrets && !c.story) { const ob = S.obj[0], rl = S.items.find(i => i.kind === 'relic');
     if (rl && !S.obj.some(x => (x.id === 'wall' && rl.id === 0) || (x.id === 'fire' && rl.id === 1))) return go(S, rl.x, rl.z, 0);
-    if (ob) { const t = ob.id === 'crane' ? [ob.x, ob.z + 9] : [ob.x, ob.z + 10]; if (go(S, ob.x, ob.z, ob.id === 'crane' ? 12 : 10) < 13) { S.sight === ob || 0; } return; }
+    if (ob) { const t = ob.id === 'crane' ? [ob.x, ob.z + 9] : [ob.x, ob.z + 10]; if (go(S, ob.x, ob.z, S.sight !== ob ? 4 : ob.id === 'crane' ? 12 : 10) < 13) { S.sight === ob || 0; } return; }
     return go(S, S.sc.door.x + 2, S.sc.door.z, .5); }
   const t = G.worldGoal(); if (t) go(S, t.x, t.z, S.gateOpen ? 0 : 9);
 }

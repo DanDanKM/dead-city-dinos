@@ -53,3 +53,13 @@ Approved by Dad on 26/12/2026. Felix's idea, for Felix (5) and Remi (3, easy lev
 - An iPad always gets finger controls, even with a keyboard case, trackpad or mouse. On a PC, add `?pad=1` to see them.
 - **Skills are earned in World 1.** Climbing after 5 baddies (3 on the easy level), diving after 10 (6), flying for beating the Slime King. The badge beside the question marks fills up. Anyone who has finished World 1 has them all; skills are never lost. The roar, shield and stampede still come from the secret rooms.
 - `test/touch.js`: `G.touchTest()` checks every control with pretend fingers.
+
+## Smoother, rounder, easier to find your way (26 December 2026)
+- **Camera.** It follows on springs timed by the clock, not by the frame. Nothing may hide the rider: anything between the camera and Blaze (walls, props, ramps, hills) turns see-through (`uCut`, `uHero`, `uIn` in gl.js). `test/view.js`: `G.viewTest(who, level)` stands Blaze at walls facing eight ways and counts how much of Blaze can be seen.
+- **Sharpness.** The 3D picture is 1344 wide (was 896) and `R.pace` lowers it only on a device that can't keep up.
+- **Finder** (replaces the small square map). It turns with the rider, so up is always straight ahead, and a picture of the goal sits on its edge. Remi's is bigger, shows less, and tapping it makes Blaze walk there by himself until a thumb takes over. Felix's opens the whole map and the game waits.
+- **Footprints.** Golden dinosaur prints on the road lead to the goal: always for Remi, and for Felix when he hasn't got any nearer for a while.
+- **Remi's buttons** are about a third bigger.
+- **Style.** Film-poster title cards for chapters and bosses, a tiny freeze on each hit that counts, streak words (WILD! RADICAL! DINO-MITE!) with bonus coins, and a secret: tap the game's name on the menu five times for an old video tape look.
+- **Ideas borrowed from:** Astro Bot (few, simple controls), Ghost of Tsushima (the world shows the way, not a menu).
+- Before Blaze learns to fly, the jet pack isn't there; it appears when it is earned.

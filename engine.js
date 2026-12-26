@@ -8,7 +8,7 @@ const G = window.G = {};
 const C = G.C = window.CONTENT, LINES = window.LINES = window.LINES || {}, CFG = C.game;
 const W = G.W = CFG.width || 704, H = G.H = CFG.height || 832, T = G.T = 64;
 const cv = G.cv = document.getElementById('game'), g = G.g = cv.getContext('2d');
-cv.width = W; cv.height = H;
+const HD = 1.5; cv.width = W * HD; cv.height = H * HD; g.setTransform(HD, 0, 0, HD, 0, 0); // drawn finer than its own W x H, so it is crisp on an iPad
 const FONT = G.FONT = (CFG.font ? "'" + CFG.font + "', " : '') + 'system-ui, sans-serif';
 const KEY = CFG.slug; // localStorage prefix: <slug>-<player>, <slug>-settings ...
 G.rnd = (a, b) => a + Math.random() * (b - a);
@@ -452,9 +452,10 @@ function fit() {
 }
 G.fit = fit;
 addEventListener('resize', fit);
-let last = 0;
+let last = 0, even = 1 / 60;
 function loop(ts) {
-  const dt = Math.min(.05, (ts - last) / 1000 || 0); last = ts;
+  const raw = (ts - last) / 1000 || 0; last = ts; if (window.R && R.pace) R.pace(raw * 1000);
+  even += (Math.min(.05, raw) - even) * (Math.abs(raw - even) > .02 ? 1 : .15); const dt = even; // evens out tiny differences between frames, which look like stutter
   if (G.mode) { if (!G.overlayOpen() || G.mode.animateUnderCards) G.mode.update && G.mode.update(dt, G.overlayOpen()); G.mode.draw && G.mode.draw(); G.drawCoinPop(dt); drawCaption(dt); }
   G.musicTick();
   requestAnimationFrame(loop);
@@ -671,11 +672,14 @@ function levelDone() {
   G.showCard('🎉', '⭐'.repeat(stars), unlockedNew && nx ? '➡️ ' + nx.emoji + ' ' + nx.name : '', '🗺️', () => { G.run = null; G.setMode(G.modes.map); });
 }
 
+/* a secret for whoever finds it: tap the game's name five times for the old video tape look */
+let tapN = 0; document.querySelector('#menu h1').addEventListener('click', () => { if (++tapN % 5) return; G.settings.tape = !G.settings.tape; G.saveSettings(); G.audioInit(); G.sfx('ding'); document.querySelector('#menu h1').style.letterSpacing = G.settings.tape ? '.12em' : ''; });
+
 G.boot = () => {
   G.prog = G.loadProg(G.player);
   buildMenu(); refreshMenu(); quietUi(); fit();
   G.setMode(G.modes.map, true);
   requestAnimationFrame(loop);
-  if (/[?&]test\b/.test(location.search)) for (const f of ['bot', 'touch']) { const s = document.createElement('script'); s.src = 'test/' + f + '.js'; document.body.appendChild(s); } // test harness (online only)
+  if (/[?&]test\b/.test(location.search)) for (const f of ['bot', 'touch', 'view']) { const s = document.createElement('script'); s.src = 'test/' + f + '.js'; document.body.appendChild(s); } // test harness (online only)
 };
 })();
