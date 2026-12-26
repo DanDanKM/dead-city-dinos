@@ -647,6 +647,8 @@ function breakTime() {
   G.sayNow('break');
   G.showCard('🌴', '🧃🤸📚', '', '🗺️', () => { G.run = null; G.setMode(G.modes.map); });
 }
+/* a level can have its own version of a line: with "v": "_j" the key gate_open becomes gate_open_j when that line exists */
+G.vkey = k => { const v = G.run && G.run.level.v; return v && k && C.lines[k + v] ? k + v : k; };
 function levelDone() {
   const R = G.run, stars = R.oops <= 2 ? 3 : R.oops <= 6 ? 2 : 1;
   let unlockedNew = false;
@@ -657,7 +659,7 @@ function levelDone() {
     G.saveProg(); G.earn(stars * 2);
   }
   G.jingle();
-  G.sayNow('level_done', R.extra || (unlockedNew ? 'next_open' : null));
+  G.sayNow(...['level_done', R.extra || (unlockedNew ? 'next_open' : null)].filter(Boolean).map(G.vkey));
   const nx = C.levels[R.idx + 1];
   G.showCard('🎉', '⭐'.repeat(stars), unlockedNew && nx ? '➡️ ' + nx.emoji + ' ' + nx.name : '', '🗺️', () => { G.run = null; G.setMode(G.modes.map); });
 }

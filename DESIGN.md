@@ -9,14 +9,14 @@ Approved by Dad on 26/12/2026. Felix's idea, for Felix (5) and Remi (3, easy lev
 **Rules**
 - Bullets for little baddies, ice for medium, lava for big. The wrong gun only tickles.
 - Baddies give coins; prize crates upgrade each gun (levels 1 to 3).
-- Friends glow blue. Shooting one costs 10 coins.
+- Friends glow blue. Shooting one costs 10 coins. They go out in a big, bloodless cartoon way with a shriek: bullets explode them, ice shatters them, lava melts or vaporises them. A new friend wanders in later. On the easy level friends are unharmed.
 - Out of hearts: lose all coins and restart that world. Relics, secrets and guns are kept.
 - Easy level: auto-aim, the right gun picked automatically, no coin loss, no losing.
 
 | World | Dangers | Monster | Status |
 |---|---|---|---|
 | Ruined City | raptors, slimes, falling rubble, fire vents | Slime King | built |
-| Jungle Lab | spiders, slimes, pit traps | Spider Queen | next |
+| Jungle Lab | spiders, slimes, pit traps | Spider Queen | built |
 | Satellite Base | lava, lasers, the biggest dinosaurs | ORBIT's robot T. rex | later |
 
 **Secrets.** Each world hides 3 relics, each behind a puzzle one of the guns solves. A relic shows a picture and some dots; the dots are the order. The three pictures open the secret door, which holds a piece of the story and a special power.
@@ -31,3 +31,10 @@ Approved by Dad on 26/12/2026. Felix's idea, for Felix (5) and Remi (3, easy lev
 - **The crew.** Four people talk over the headset, each with a live face: Tex Turbo (excitable Texan, the narrator), Doctor Priya Pixel (young scientist, clues and story; the diary is her grandma's), Kingston Volt (bounty hunter, guns, doors, eggs), Sarge McThunder (war veteran, what to shoot and what to dodge).
 - **Up and down.** Look and aim up and down. Climb vines, ride ramps and bridges, fly with rockets (fuel refills on the ground; Remi's never runs out), swim and dive in the flooded block, three doors to open, flying dinosaurs. Later worlds should use all of these.
 - **Five golden eggs** hidden high and deep. All five turn Blaze gold.
+
+## The Jungle Lab (World 2, built 26 December 2026)
+- **Dangers.** Spiders that drop on a thread, giant tarantulas that spit web (it slows Blaze, it doesn't hurt), sticky webs on the ground, and pit traps under leaves with coins as bait. A bouncy mushroom at the bottom throws you back out. Baddies can fall in too.
+- **Puzzles.** A giant web (lava), a pool of goo (ice) and a glowing cocoon up high (bullets) hide the torch, the bottle and the teddy bear.
+- **Secret.** Grandma's lab: the dinosaurs wear chips that ORBIT uses to make them angry; the off switch needs a key, and we only have half. The other half is on the satellite base, so next time we need a rocket. Power: a bubble shield.
+- **Spider Queen.** Up on her web (look up, bullets), then charging on the ground (ice), then wrapped in silk and leaping (lava).
+- **Five golden eggs** turn Blaze rainbow.

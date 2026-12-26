@@ -1,6 +1,6 @@
 // Offline support: app files are network-first (so updates arrive), voice clips, music, icons and the font are cache-first.
 // Bump SHELL (v1 -> v2 ...) whenever FILES or any app file changes; tools/Preflight.ps1 checks this. MEDIA must match engine.js.
-const SHELL = 'dead-city-dinos-shell-v6', MEDIA = 'dead-city-dinos-media-v1', FONTS = 'dead-city-dinos-fonts-v1';
+const SHELL = 'dead-city-dinos-shell-v7', MEDIA = 'dead-city-dinos-media-v1', FONTS = 'dead-city-dinos-fonts-v1';
 const FILES = ['./', 'index.html', 'content.js', 'lines.js', 'qr.js', 'engine.js', 'gl.js', 'models.js', 'scenes.js', 'sound.js', 'comms.js', 'modes/map.js', 'modes/world.js', 'manifest.webmanifest', 'manifest-friend.webmanifest', 'share.html', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'voice/index.json'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 // other games live on the same web address: only ever delete this game's own old caches

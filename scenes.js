@@ -46,8 +46,8 @@ const LOW = 6, isLow = (c, r) => (c >= 2 && c <= 5 && r >= 11 && r <= 13) || (r 
 const RAMP = { '5,12': [-1, 0], '12,15': [0, 1] }, LAKE = -.7, BED = -10;
 const VAULT = ['#######', '#..T..#', '#.....#', '#.....#', '#.....#', '#..S..#', '###X###'];
 const pickc = a => a[Math.floor(rs() * a.length)];
-function base(name, map, cell, env) {
-  const rows = map.length, cols = map[0].length, sc = { name, map, cell, env, rows, cols, marks: {}, props: [], block: new Set() };
+function base(name, map, cell, env, o = {}) {
+  const rows = map.length, cols = map[0].length, sc = { name, map, cell, env, rows, cols, marks: {}, props: [], block: new Set(), pits: [], webs: [], ramps: {}, low: () => false, climbDefs: [], ...o };
   sc.xz = (c, r) => ({ x: (c - cols / 2 + .5) * cell, z: (r - rows / 2 + .5) * cell });
   sc.cr = (x, z) => ({ c: Math.floor(x / cell + cols / 2), r: Math.floor(z / cell + rows / 2) });
   sc.ch = (c, r) => (map[r] && map[r][c]) || '#';
@@ -55,12 +55,13 @@ function base(name, map, cell, env) {
   sc.hts = {}; sc.decks = []; sc.hill = null; sc.climbs = [];
   sc.floor = (x, z, y = 1e9) => { const q = sc.cr(x, z), k = q.c + ',' + q.r, ch = sc.ch(q.c, q.r), fx = x / cell + cols / 2 - q.c, fz = z / cell + rows / 2 - q.r; let h = 0;
     if (sc.block.has(k)) h = ch === 'G' ? 99 : 7; else if (ch === '#') h = sc.hts[k] ? sc.hts[k][(fx > .5 ? 1 : 0) + (fz > .5 ? 2 : 0)] : 99;
-    else if (ch === '/') { const [a, b] = RAMP[k]; h = LOW * (a ? (a > 0 ? fx : 1 - fx) : b > 0 ? fz : 1 - fz); } else if (ch === 'w') h = sc.lake.at(x, z); else if (sc.hill) h = sc.hill(x, z);
+    else if (ch === '/') { const [a, b] = sc.ramps[k]; h = LOW * (a ? (a > 0 ? fx : 1 - fx) : b > 0 ? fz : 1 - fz); } else if (ch === 'w') h = sc.lake.at(x, z); else if (sc.hill) h = sc.hill(x, z);
+    if (h === 0) for (const q of sc.pits) if (q.open && Math.hypot(x - q.x, z - q.z) < q.r) h = -6; // a pit trap, once the leaves have given way
     for (const d of sc.decks) if (y >= d.y - 1.3 && x > d.x0 && x < d.x1 && z > d.z0 && z < d.z1) h = Math.max(h, d.y); return h; };
   sc.solid = (x, z) => { const q = sc.cr(x, z); return sc.wall(q.c, q.r); };
   map.forEach((row, r) => [...row].forEach((ch, c) => { if (!/[#.pw/]/.test(ch)) (sc.marks[ch] = sc.marks[ch] || []).push({ ...sc.xz(c, r), c, r }); }));
   sc.mini = document.createElement('canvas'); sc.mini.width = cols * 8; sc.mini.height = rows * 8; const g = sc.mini.getContext('2d');
-  map.forEach((row, r) => [...row].forEach((ch, c) => { g.fillStyle = ch === '#' ? '#2b2622' : ch === 'p' || ch === '3' ? '#5f7d43' : ch === 'w' ? '#2f8aa5' : ch === '/' ? '#c9a45a' : '#9c8c78'; g.fillRect(c * 8, r * 8, 8, 8); }));
+  map.forEach((row, r) => [...row].forEach((ch, c) => { g.fillStyle = ch === '#' ? (sc.jungle ? '#1d3320' : '#2b2622') : ch === 'p' || ch === '3' ? '#5f7d43' : ch === 'w' ? '#2f8aa5' : ch === '/' ? '#c9a45a' : '#9c8c78'; g.fillRect(c * 8, r * 8, 8, 8); }));
   return sc;
 }
 /* ---------- props ---------- */
@@ -80,13 +81,17 @@ function satellite(g) { // one of ORBIT's, crashed nose first in the park
 const wallCols = [[.86, .74, .6], [.7, .68, .64], [.62, .68, .66], [.8, .62, .48], [.68, .58, .54]];
 /* a ruined block: four corners broken off at different heights, with vines, ledges and rubble */
 function building(g, sc, c, r, lo, hi) {
-  const { x, z } = sc.xz(c, r), low = isLow(c, r), cl = CLIMB.find(k => k[0] === c && k[1] === r), H = [], h = low ? LOW : cl ? cl[4] : lo + rs() * (hi - lo), col = pickc(wallCols), mat = rs() < .25 ? 'brick' : 'facade', q = sc.cell / 4;
+  const { x, z } = sc.xz(c, r), low = sc.low(c, r), cl = sc.climbDefs.find(k => k[0] === c && k[1] === r), H = [], h = low ? LOW : cl ? cl[4] : lo + rs() * (hi - lo), col = pickc(wallCols), mat = rs() < .25 ? 'brick' : 'facade', q = sc.cell / 4;
   for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const k = low || cl ? h : h * (rs() < .35 ? .45 + rs() * .35 : .88 + rs() * .12); H.push([j, i, k]); g.box(mat, x + i * q, 0, z + j * q, q * 2, k, q * 2, [col, col, col, col], mat === 'brick' ? 4 : 9, 'rubble', [.5, .46, .42]);
     if (low || cl) { if (rs() < .5) g.at(tr(0, h, 0), g => fern(g, x + i * q * 1.3, z + j * q * 1.3, .5 + rs() * .4)); continue; }
     if (rs() < .6) heapAt(g, x + i * q, k, z + j * q); for (let n = 0; n < 2; n++) if (rs() < .5) { const px = x + i * q + (rs() - .5) * 3, pz = z + j * q + (rs() - .5) * 3; g.tube('metal', [[px, k, pz, .05], [px + rs() * .5, k + 1 + rs(), pz, .04]], 4, [.35, .2, .13]); } }
   if (lo < 15) sc.hts[c + ',' + r] = H.sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(v => v[2]);
-  if (cl) { const [, , dx, dz, ht] = cl, f = sc.cell / 2, X = x + dx * f, Z = z + dz * f; sc.climbs.push({ x: X, z: Z, nx: dx, nz: dz, h: ht }); // a wall of vines with bright flowers: this one can be climbed
+  if (cl) climbWall(g, sc, cl, x, z);
+  vines(g, sc, c, r, x, z, h, cl);
+}
+function climbWall(g, sc, cl, x, z) { const [, , dx, dz, ht] = cl, f = sc.cell / 2, X = x + dx * f, Z = z + dz * f; sc.climbs.push({ x: X, z: Z, nx: dx, nz: dz, h: ht }); // a wall of vines with bright flowers: this one can be climbed
     for (let y = 0; y < ht; y += .75) for (let o = -2.9; o < 3; o += .8) { const s = .75 + rs() * .5, a = o + (rs() - .5) * .5, d = .1 + rs() * .3, px = X + dx * d + dz * a, pz = Z + dz * d + dx * a, k = rs(), G1 = [.12 + k * .1, .4 + k * .25, .08], w = [Math.abs(dz) * s * .6, Math.abs(dx) * s * .6]; g.quad('grass', [px - w[0], y - .1, pz - w[1]], [px + w[0], y - .1, pz + w[1]], [px + w[0] * .6 + dx * .35, y + s * 1.2, pz + w[1] * .6 + dz * .35], [px - w[0] * .6 + dx * .35, y + s * 1.2, pz - w[1] * .6 + dz * .35], [G1, G1, [.4, .8, .2], [.4, .8, .2]], .6, .6, [dx, .5, dz]); if (rs() < .16) g.ball('plain', px + dx * .4, y + .5, pz + dz * .4, .17, .17, .17, glow(pickc([[1, .35, .7], [1, .8, .2], [.5, .9, 1]])), 6, 4); } }
+function vines(g, sc, c, r, x, z, h, cl) {
   for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { if (cl || sc.ch(c + dx, r + dz) === '#' || sc.ch(c + dx, r + dz) === '/') continue; const f = sc.cell / 2 + .07;
     for (let n = 0; n < 3; n++) if (rs() < .55) { const o = (rs() - .5) * (sc.cell - 2.5), w = .4 + rs() * 1.1, top = Math.min(h * .45, 3 + rs() * 7), bot = rs() < .5 ? 0 : top * .4 * rs(), X = x + dx * f + dz * o, Z = z + dz * f + dx * o, ax = Math.abs(dz) * w, az = Math.abs(dx) * w, s = dx + dz > 0 ? 1 : -1, t = dx ? -s : s; g.quad('grass', [X - ax * t * .6, bot, Z - az * t * .6], [X + ax * t * .6, bot, Z + az * t * .6], [X + ax * t, top, Z + az * t], [X - ax * t, top, Z - az * t], [[.16, .3, .08], [.16, .3, .08], [.36, .5, .16], [.36, .5, .16]], w * .6, top * .3, [dx, .2, dz]); }
     if (rs() < .3) heap(g, x + dx * (f + .3) + dz * (rs() - .5) * 5, z + dz * (f + .3) + dx * (rs() - .5) * 5, 1.4, 6); }
@@ -98,13 +103,13 @@ function finish(sc, ground, stuff) { sc.ground = ground.done(); sc.stuff = stuff
 
 /* ---------- 1. the Ruined City ---------- */
 SCENES.city = () => {
-  R.reseed(2076); const sc = base('city', CITY, 9, { fog: [.74, .56, .42], top: [.26, .33, .48], sun: R.norm([.5, 1, .38]), sunC: [1.05, .82, .56], sky: [.5, .52, .6], gnd: [.36, .29, .24], fogD: 1 / 92 });
+  R.reseed(2076); const sc = base('city', CITY, 9, { fog: [.74, .56, .42], top: [.26, .33, .48], sun: R.norm([.5, 1, .38]), sunC: [1.05, .82, .56], sky: [.5, .52, .6], gnd: [.36, .29, .24], fogD: 1 / 92 }, { big: true, low: isLow, ramps: RAMP, climbDefs: CLIMB, need: [7, 12] });
   const G0 = new Geo(), g = new Geo(), C = sc.cell, at = (c, r) => sc.xz(c, r);
   const hc = at(9.5, 9.6); sc.hill = (x, z) => { const d = Math.hypot(x - hc.x, z - hc.z) / 18; return d < 1 ? 4 * (.5 + .5 * Math.cos(d * Math.PI)) : 0; };
   const la = at(14, 3), lb = at(17, 5), L = sc.lake = { x0: la.x - C / 2, x1: lb.x + C / 2, z0: la.z - C / 2, z1: lb.z + C / 2, y: LAKE }; L.at = (x, z) => -1 + (BED + 1) * Math.max(0, Math.min(1, Math.min(x - L.x0, L.x1 - x, z - L.z0, L.z1 - z) / 6));
   for (let r = 0; r < sc.rows; r++) for (let c = 0; c < sc.cols; c++) { const ch = sc.ch(c, r), { x, z } = sc.xz(c, r), h = C / 2, park = ch === 'p' || ch === '3';
     if (ch === 'w') { patch(G0, 'rubble', x - h, z - h, x + h, z + h, 6, L.at, (a, b) => mix([.75, .66, .45], [.3, .5, .42], -L.at(a, b) / 10), 3); for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (sc.ch(c + dx, r + dz) !== 'w') { const e = h, a = [x + dx * e - dz * e, z + dz * e - dx * e], b = [x + dx * e + dz * e, z + dz * e + dx * e]; G0.quad('rubble', [a[0], -1.1, a[1]], [b[0], -1.1, b[1]], [b[0], 0, b[1]], [a[0], 0, a[1]], [.7, .64, .56], 3, .4, [-dx, .1, -dz]); } continue; }
-    if (ch === '/') { const f = (a, b) => sc.floor(Math.max(x - h + .001, Math.min(x + h - .001, a)), Math.max(z - h + .001, Math.min(z + h - .001, b))); patch(G0, 'road', x - h, z - h, x + h, z + h, 3, f, [.85, .72, .5], 1); const [a, b] = RAMP[c + ',' + r]; for (let i = 0; i < 4; i++) { const t = -3.2 + i * 2.1, X = x + a * t, Z = z + b * t, y = f(X, Z) + .06, y2 = f(X + a, Z + b) + .06, w = 1.2, S = [glow([1, .75, .15]), glow([1, .75, .15]), glow([1, .75, .15]), glow([1, .75, .15])]; for (const s of [-1, 1]) G0.quad('plain', [X + b * s * w, y, Z + a * s * w], [X + b * s * (w + .1) , y, Z + a * s * (w + .1)], [X + a, y2 + .02, Z + b], [X + a * .7, y2 - .15, Z + b * .7], S, 1, 1, [0, 1, 0]); } continue; }
+    if (ch === '/') { const f = (a, b) => sc.floor(Math.max(x - h + .001, Math.min(x + h - .001, a)), Math.max(z - h + .001, Math.min(z + h - .001, b))); patch(G0, 'road', x - h, z - h, x + h, z + h, 3, f, [.85, .72, .5], 1); const [a, b] = sc.ramps[c + ',' + r]; for (let i = 0; i < 4; i++) { const t = -3.2 + i * 2.1, X = x + a * t, Z = z + b * t, y = f(X, Z) + .06, y2 = f(X + a, Z + b) + .06, w = 1.2, S = [glow([1, .75, .15]), glow([1, .75, .15]), glow([1, .75, .15]), glow([1, .75, .15])]; for (const s of [-1, 1]) G0.quad('plain', [X + b * s * w, y, Z + a * s * w], [X + b * s * (w + .1) , y, Z + a * s * (w + .1)], [X + a, y2 + .02, Z + b], [X + a * .7, y2 - .15, Z + b * .7], S, 1, 1, [0, 1, 0]); } continue; }
     if (ch === '#') { const edge = r === 0 || c === 0 || r === sc.rows - 1 || c === sc.cols - 1; building(g, sc, c, r, edge ? 15 : 7, edge ? 30 : 15); continue; }
     if (park) patch(G0, 'grass', x - h, z - h, x + h, z + h, 6, sc.hill, [.5, .6, .28], 3); else G0.quad('road', [x - h, 0, z + h], [x + h, 0, z + h], [x + h, 0, z - h], [x - h, 0, z - h], park ? [.5, .6, .28] : [.62, .57, .53], park ? 3 : 1, park ? 3 : 1, [0, 1, 0], park ? 0 : c * .37, park ? 0 : r * .61);
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (sc.ch(c + dx, r + dz) === '#') { const w = .85, X = x + dx * (h - w / 2), Z = z + dz * (h - w / 2), a = dx ? w / 2 : h, b = dz ? w / 2 : h; G0.quad('rubble', [X - a, .025, Z + b], [X + a, .025, Z + b], [X + a, .025, Z - b], [X - a, .025, Z - b], [.78, .74, .68], dx ? .5 : 3, dz ? .5 : 3, [0, 1, 0]); }
@@ -145,7 +150,7 @@ SCENES.city = () => {
 };
 /* ---------- the stadium, where the Slime King lives ---------- */
 SCENES.arena = () => {
-  R.reseed(99); const sc = base('arena', ARENA, 7, { fog: [.38, .46, .3], top: [.12, .17, .2], sun: R.norm([-.4, 1, .5]), sunC: [.8, .85, .55], sky: [.42, .5, .46], gnd: [.25, .33, .2], fogD: 1 / 85 });
+  R.reseed(99); const sc = base('arena', ARENA, 7, { fog: [.38, .46, .3], top: [.12, .17, .2], sun: R.norm([-.4, 1, .5]), sunC: [.8, .85, .55], sky: [.42, .5, .46], gnd: [.25, .33, .2], fogD: 1 / 85 }, { arena: true });
   const G0 = new Geo(), g = new Geo(), C = 7, h = C / 2;
   for (let r = 0; r < sc.rows; r++) for (let c = 0; c < sc.cols; c++) { const { x, z } = sc.xz(c, r);
     if (sc.ch(c, r) === '#') { const d = Math.hypot(x, z), k = Math.max(0, d - 33); for (let i = 0; i < 3; i++) g.box('rubble', x, 0, z, C - i * 1.2, 3 + k * .35 + i * 1.8 + rs() * 1.4, C - i * 1.2, [.56 + rs() * .1, .54, .5], 5); if (rs() < .4) g.box('plain', x + (rs() - .5) * 4, 3, z + (rs() - .5) * 4, 1, 5 + k * .3, 1, [.6, .2, .15], 1); if (rs() < .22) { lampTower(g, x, z); } continue; }
@@ -155,17 +160,128 @@ SCENES.arena = () => {
 };
 const lampTower = (g, x, z) => { g.tube('metal', [[x, 0, z, .4], [x, 20, z, .3]], 6, [.4, .4, .4]); g.at(chain(tr(x, 19, z), ry(Math.atan2(-x, -z)), rx(.3)), g => { g.box('metal', 0, 0, 0, 5, 2.6, .4, [.35, .35, .35], 2); for (let i = -2; i <= 2; i++) for (const y of [.4, 1.5]) g.box('plain', i * .95, y, .22, .7, .7, .1, rs() < .5 ? glow([.9, 1, .75]) : [.2, .2, .2], 1); }); };
 /* ---------- the secret room under the city ---------- */
-SCENES.vault = () => {
-  R.reseed(5); const sc = base('vault', VAULT, 6, { fog: [.02, .04, .06], top: [.02, .04, .06], sun: R.norm([.2, 1, .3]), sunC: [.12, .16, .2], sky: [.2, .26, .32], gnd: [.1, .13, .16], fogD: 1 / 60, indoor: true });
+SCENES.vault = () => room('vault', false);
+SCENES.lab = () => room('lab', true);
+function room(name, lab) {
+  R.reseed(5); const sc = base(name, VAULT, 6, { fog: [.02, .04, .06], top: [.02, .04, .06], sun: R.norm([.2, 1, .3]), sunC: [.12, .16, .2], sky: [.2, .26, .32], gnd: [.1, .13, .16], fogD: 1 / 60, indoor: true }, { room: true, jungle: lab });
   const G0 = new Geo(), g = new Geo(), C = 6, h = 3;
   for (let r = 0; r < sc.rows; r++) for (let c = 0; c < sc.cols; c++) { const { x, z } = sc.xz(c, r);
     if (sc.ch(c, r) === '#') { g.box('metal', x, 0, z, C, 9, C, [.4, .44, .5], 3); continue; }
     G0.quad('metal', [x - h, 0, z + h], [x + h, 0, z + h], [x + h, 0, z - h], [x - h, 0, z - h], [.45, .47, .52], 2, 2, [0, 1, 0]); }
   const rack = (x, z, a) => g.at(chain(tr(x, 0, z), ry(a)), g => { g.box('metal', 0, 0, 0, 1.8, 4.4, 1, [.16, .17, .2], 2); for (let i = 0; i < 16; i++) if (rs() < .7) g.box('plain', -.6 + (i % 4) * .4, .8 + Math.floor(i / 4) * .9, .52, .16, .1, .03, glow(pickc([[.1, .9, .4], [1, .2, .1], [.1, .6, 1], [1, .7, .1]])), 1); });
-  for (const z of [-9, -5.5, -1, 3]) { rack(-14, z, Math.PI / 2); rack(14, z, -Math.PI / 2); }
+  // Grandma's lab has glass tanks where the first dinosaur eggs were grown
+  const tank = (x, z) => { g.box('metal', x, 0, z, 2.2, .8, 2.2, [.3, .34, .38], 2); g.box('metal', x, 4, z, 2.2, .5, 2.2, [.3, .34, .38], 2); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) g.tube('metal', [[x + a, .8, z + b, .07], [x + a, 4, z + b, .07]], 5, [.6, .65, .68]); g.ball('plain', x, 2.1, z, .62, .85, .62, (u, a) => Math.sin(u * 14 + Math.sin(a * 4) * 2) > .3 ? glow([.15, .55, .4]) : glow([.4, .95, .6]), 12, 9); for (let i = 0; i < 5; i++) g.ball('plain', x + rs() * 1.4 - .7, 1 + rs() * 2.6, z + rs() * 1.4 - .7, .08, .08, .08, glow([.5, 1, .8]), 5, 4); };
+  if (lab) for (const z of [-9, -4.5, 1]) { tank(-13, z); tank(13, z); } else for (const z of [-9, -5.5, -1, 3]) { rack(-14, z, Math.PI / 2); rack(14, z, -Math.PI / 2); }
   const t = sc.marks.T[0]; sc.term = { x: t.x, z: t.z - 1.6 };
   g.at(tr(t.x, 0, t.z - 2), g => { g.box('metal', 0, 0, .5, 6, 1.3, 1.6, [.3, .32, .36], 2); g.box('metal', 0, 1.3, -.3, 7, 4.4, .6, [.18, .2, .23], 2); g.box('plain', 0, 1.7, .02, 6.2, 3.5, .06, glow([.03, .22, .14]), 1); for (let i = 0; i < 7; i++) g.box('plain', -1.4 + rs() * 1.2, 2.1 + i * .4, .08, 2 + rs() * 2, .12, .03, glow([.2, .95, .5]), 1); });
   for (const s of [-1, 1]) sc.props.push({ x: t.x + s * 1.6, z: t.z - 1.8, r: 1.6, h: 5 });
+  return finish(sc, G0, g);
+};
+
+/* ---------- 2. the Jungle Lab ---------- */
+const JUNGLE = [
+  '####################',
+  '#########GG#########',
+  '#..................#',
+  '#.####.##..##.####.#',
+  '#.##1#.##..##.###D.#',
+  '#.##C#.##..##.####.#',
+  '#..................#',
+  '#.##.pp......pp.##.#',
+  '#.D#..p..##/..p.##.#',
+  '#.##.wwwwwwwwww.##.#',
+  '#.##.wwwwwwwwww.##.#',
+  '#....p..##/...p....#',
+  '#.#2#.p......p.###.#',
+  '#.#F#...p3p....###.#',
+  '#..................#',
+  '#.###.###..###.###.#',
+  '#.#V..##D..##/.###.#',
+  '#.###.###..###.###.#',
+  '#........SS........#',
+  '####################'];
+const jLow = (c, r) => (r >= 15 && r <= 17 && c >= 11 && c <= 17) || (r === 8 && (c === 9 || c === 10)) || (r === 11 && (c === 8 || c === 9)), isLab = (c, r) => c >= 16 && c <= 17 && r >= 7 && r <= 10;
+const JCLIMB = [[8, 4, 1, 0, 11], [15, 12, -1, 0, 10], [3, 3, 0, -1, 10], [16, 8, -1, 0, 9], [3, 10, 1, 0, 9], [12, 17, 0, 1, 6]], JRAMP = { '11,8': [-1, 0], '10,11': [-1, 0], '13,16': [-1, 0] };
+const rocks = [[.52, .47, .38], [.42, .44, .36], [.56, .47, .36], [.46, .42, .4]], SILK = glow([.72, .78, .82]);
+/* a spider's web, hanging in the x-y plane */
+function web(g, r, w = .04, col = SILK) { const n = 9, P = (i, d) => { const a = i / n * 6.283; return [Math.sin(a) * d, Math.cos(a) * d, 0]; }, line = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, x = -(b[1] - a[1]) / L * w, y = (b[0] - a[0]) / L * w; g.quad('plain', [a[0] - x, a[1] - y, 0], [a[0] + x, a[1] + y, 0], [b[0] + x, b[1] + y, 0], [b[0] - x, b[1] - y, 0], col, 1, 1, [0, 0, 1]); };
+  for (let i = 0; i < n; i++) { line([0, 0], P(i, r * (.85 + rs() * .25))); for (let k = 1; k < 6; k++) { const d = r * k / 6.2, m = P(i + .5, d * .88); line(P(i, d), m); line(m, P(i + 1, d)); } } }
+R.webMesh = (r, w) => mesh(g => web(g, r, w));
+/* a giant jungle tree with roots like walls */
+function bigTree(g, sc, x, z, h = 15) { g.at(chain(tr(x, 0, z), ry(rs() * 6)), g => { g.tube('rubble', [[0, 0, 0, 1.35], [.1, h * .3, 0, .95], [.3, h * .7, .2, .8], [.2, h, .1, .6]], 10, [.4, .3, .2]);
+    for (let i = 0; i < 5; i++) { const a = i * 1.257; g.tube('rubble', [[Math.sin(a) * 2.6, -.2, Math.cos(a) * 2.6, .25], [Math.sin(a) * 1.6, .5, Math.cos(a) * 1.6, .4], [Math.sin(a) * .5, 2.6, Math.cos(a) * .5, .5]], 6, [.36, .28, .18]); g.ball('grass', Math.sin(a + .5) * 3.3, h - 1 + rs() * 2, Math.cos(a + .5) * 3.3, 2.9, 1.6, 2.9, (u, q) => mix([.06, .2, .07], [.26, .5, .16], .5 + .5 * Math.sin(q)), 9, 6); }
+    g.ball('grass', 0, h + 1.8, 0, 3.4, 2.2, 3.4, (u, q) => mix([.08, .24, .08], [.34, .58, .2], .5 + .5 * Math.sin(q)), 9, 6); for (let i = 0; i < 7; i++) { const a = rs() * 6.3, d = 1.8 + rs() * 3; g.tube('grass', [[Math.sin(a) * d, h - 1, Math.cos(a) * d, .05], [Math.sin(a) * d + .2, h - 4 - rs() * 5, Math.cos(a) * d, .04]], 4, [.3, .5, .15]); } }); sc.props.push({ x, z, r: 1.4, h }); }
+function mushroom(g, x, z, s) { const c = pickc([[.2, .8, 1], [1, .35, .75], [.5, 1, .35]]); g.at(chain(tr(x, 0, z), rz((rs() - .5) * .4)), g => { g.tube('plain', [[0, 0, 0, .12 * s], [0, .8 * s, 0, .09 * s]], 6, [.85, .82, .7]); g.loft('plain', [[0, .7 * s, 0, .5 * s], [0, .95 * s, 0, .42 * s], [0, 1.15 * s, 0, .2 * s], [0, 1.2 * s, 0, .01]], 10, u => glow(mix(c, [1, 1, 1], u * .4)), 1); }); }
+/* a mossy cliff, or a wall of the old lab */
+function cliff(g, sc, c, r, lo, hi) {
+  const { x, z } = sc.xz(c, r), low = sc.low(c, r), lab = isLab(c, r), cl = sc.climbDefs.find(k => k[0] === c && k[1] === r), h = low ? LOW : lab ? 9 : cl ? cl[4] : lo + rs() * (hi - lo), flat = low || lab || cl, H = [], q = sc.cell / 4, col = pickc(rocks);
+  for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const k = flat ? h : h * (.72 + rs() * .28); H.push([j, i, k]); if (lab) g.box('metal', x + i * q, 0, z + j * q, q * 2, k, q * 2, [.78, .84, .82], 4.5); else g.box('rubble', x + i * q, 0, z + j * q, q * 2, k, q * 2, col, 5, 'grass', [.42, .58, .24]);
+    if (rs() < (lo < 15 ? .4 : .12)) g.at(tr(0, k, 0), g => fern(g, x + i * q * 1.2, z + j * q * 1.2, .6 + rs() * .8)); if (!flat && rs() < .16) g.at(tr(0, k - .3, 0), g => tree(g, x + i * q, z + j * q, 5 + rs() * 5)); }
+  if (lo < 15) sc.hts[c + ',' + r] = H.sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(v => v[2]);
+  if (cl) climbWall(g, sc, cl, x, z);
+  if (lab) for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!cl && sc.ch(c + dx, r + dz) !== '#') { const f = sc.cell / 2 + .04; for (const y of [2.4, 5.8]) g.box('plain', x + dx * f, y, z + dz * f, dx ? .1 : 6.4, 1.5, dz ? .1 : 6.4, rs() < .7 ? glow([.12, .6, .38]) : [.05, .09, .08], 1); g.box('plain', x + dx * f, .5, z + dz * f, dx ? .12 : 9, .5, dz ? .12 : 9, [.95, .7, .1], 1); }
+  vines(g, sc, c, r, x, z, h, cl); if (!lab && lo < 15) vines(g, sc, c, r, x, z, h * 1.5, cl);
+}
+/* the bits every big world has: a gate, a secret door with footprints leading to it, doors and rope bridges */
+function gateway(sc, g, G0, col) { const C = sc.cell, d = sc.marks.V[0]; sc.door = { x: d.x - C / 2, z: d.z }; g.at(tr(d.x - C / 2, 0, d.z), g => { g.box('rubble', .25, 0, -2.6, .7, 5.2, .8, col, 2); g.box('rubble', .25, 0, 2.6, .7, 5.2, .8, col, 2); g.box('rubble', .25, 5, 0, .8, .9, 6.2, col, 2); });
+  sc.gate = { x: 0, z: sc.marks.G[0].z, w: C * 2 }; for (const s of [-1, 1]) g.box('rubble', s * (C + .2), 0, sc.gate.z + C / 2, 1.8, 11, 1.8, col, 3); g.box('rubble', 0, 9.6, sc.gate.z + C / 2, C * 2 + 2, 1.7, 1.6, col, 3);
+  G0.quad('grass', [-C, .01, sc.gate.z + C / 2], [C, .01, sc.gate.z + C / 2], [C, .01, sc.gate.z - C / 2], [-C, .01, sc.gate.z - C / 2], [.22, .28, .16], 2, 1, [0, 1, 0]); }
+function footprints(sc, pts) { sc.prints = []; const way = pts.map(p => sc.xz(...p)); let sd = 1; for (let i = 0; i < way.length - 1; i++) { const a = way[i], b = way[i + 1], L = Math.hypot(b.x - a.x, b.z - a.z), dx = (b.x - a.x) / L, dz = (b.z - a.z) / L; for (let q = 0; q < L; q += 2.1) { sd = -sd; sc.prints.push({ x: a.x + dx * q + dz * sd * .6, z: a.z + dz * q - dx * sd * .6, a: Math.atan2(dx, dz) }); } } }
+SCENES.jungle = () => {
+  R.reseed(4242); const sc = base('jungle', JUNGLE, 9, { fog: [.36, .52, .4], top: [.12, .3, .34], sun: R.norm([-.42, 1, .3]), sunC: [1, .98, .66], sky: [.42, .56, .5], gnd: [.2, .27, .16], fogD: 1 / 84 }, { big: true, jungle: true, low: jLow, ramps: JRAMP, climbDefs: JCLIMB, need: [8, 14] });
+  const G0 = new Geo(), g = new Geo(), C = sc.cell, h = C / 2, at = (c, r) => sc.xz(c, r);
+  const la = at(5, 9), lb = at(14, 10), L = sc.lake = { x0: la.x - h, x1: lb.x + h, z0: la.z - h, z1: lb.z + h, y: LAKE }; L.at = (x, z) => -1 + (BED + 1) * Math.max(0, Math.min(1, Math.min(x - L.x0, L.x1 - x, z - L.z0, L.z1 - z) / 6));
+  sc.pits = [[6, 14], [13, 6], [18, 12], [1, 11], [10, 4]].map(([c, r]) => ({ ...at(c, r), c, r, r0: r, r: 3.2, open: false }));
+  sc.webs = [[4, 6], [14, 14], [1, 16], [18, 9]].map(([c, r]) => ({ ...at(c, r), r: 3.1 }));
+  const busy = (c, r) => sc.pits.some(p => p.c === c && p.r0 === r) || JCLIMB.some(k => k[0] + k[2] === c && k[1] + k[3] === r) || Object.entries(JRAMP).some(([k, d]) => { const [a, b] = k.split(','); return a - d[0] === c && b - d[1] === r; }) || 'GCFV123SD'.split('').some(k => (sc.marks[k] || []).some(m => Math.abs(m.c - c) + Math.abs(m.r - r) <= 1));
+  for (let r = 0; r < sc.rows; r++) for (let c = 0; c < sc.cols; c++) { const ch = sc.ch(c, r), { x, z } = at(c, r), park = ch === 'p' || ch === '3';
+    if (ch === 'w') { patch(G0, 'rubble', x - h, z - h, x + h, z + h, 6, L.at, (a, b) => mix([.6, .56, .36], [.2, .42, .34], -L.at(a, b) / 10), 3); for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (sc.ch(c + dx, r + dz) !== 'w') { const a = [x + dx * h - dz * h, z + dz * h - dx * h], b = [x + dx * h + dz * h, z + dz * h + dx * h]; G0.quad('rubble', [a[0], -1.1, a[1]], [b[0], -1.1, b[1]], [b[0], 0, b[1]], [a[0], 0, a[1]], [.5, .44, .32], 3, .4, [-dx, .1, -dz]); } continue; }
+    if (ch === '/') { const f = (a, b) => sc.floor(Math.max(x - h + .001, Math.min(x + h - .001, a)), Math.max(z - h + .001, Math.min(z + h - .001, b))); patch(G0, 'grass', x - h, z - h, x + h, z + h, 3, f, [.62, .56, .3], 2); const [a, b] = sc.ramps[c + ',' + r]; for (let i = 0; i < 6; i++) { const t = -3.7 + i * 1.5, X = x + a * t, Z = z + b * t; g.at(chain(tr(X, f(X, Z), Z), ry(a ? Math.PI / 2 : 0), rz(Math.PI / 2)), g => g.tube('rubble', [[0, -3.2, 0, .2], [0, 3.2, 0, .2]], 6, [.55, .38, .2])); } continue; }
+    if (ch === '#') { const edge = r === 0 || c === 0 || r === sc.rows - 1 || c === sc.cols - 1; cliff(g, sc, c, r, edge ? 15 : 8, edge ? 26 : 13); continue; }
+    const pit = sc.pits.find(p => p.c === c && p.r0 === r), dirt = park ? [.4, .56, .24] : mix([.56, .46, .27], [.46, .5, .26], rs());
+    if (pit) { const n = 24, q = pit.r, E = i => { const a = i / n * 6.283185, s = Math.sin(a), k = Math.cos(a), m = h / Math.max(Math.abs(s), Math.abs(k)); return [[x + s * q, z + k * q], [x + s * m, z + k * m], [s, k]]; }; // ground with a round hole in it
+      const uv = [.56, .46, .27]; for (let i = 0; i < n; i++) { const a = E(i), b = E(i + 1); G0.quad('grass', [a[0][0], 0, a[0][1]], [b[0][0], 0, b[0][1]], [b[1][0], 0, b[1][1]], [a[1][0], 0, a[1][1]], uv, .5, 1, [0, 1, 0]); G0.quad('rubble', [a[0][0], -6.2, a[0][1]], [b[0][0], -6.2, b[0][1]], [b[0][0], 0, b[0][1]], [a[0][0], 0, a[0][1]], [[.1, .08, .06], [.1, .08, .06], [.5, .4, .26], [.5, .4, .26]], .4, 2, [-a[2][0], 0, -a[2][1]]); }
+      // the corners between the wedge ends and the square
+      for (const i of [-1, 1]) for (const j of [-1, 1]) { const m = E((Math.atan2(i, j) / 6.283185 + 1) % 1 * n); G0.quad('grass', [m[1][0], -.01, m[1][1]], [x + i * h * .7, -.01, z + j * h], [x + i * h, -.01, z + j * h], [x + i * h, -.01, z + j * h * .7], uv, 1, 1, [0, 1, 0]); }
+      G0.quad('rubble', [x - q, -6.1, z + q], [x + q, -6.1, z + q], [x + q, -6.1, z - q], [x - q, -6.1, z - q], [.14, .11, .08], 2, 2, [0, 1, 0]); continue; }
+    G0.quad('grass', [x - h, 0, z + h], [x + h, 0, z + h], [x + h, 0, z - h], [x - h, 0, z - h], dirt, 3, 3, [0, 1, 0]);
+    if (busy(c, r)) continue;
+    for (let i = 0; i < (park ? 4 : 2); i++) { const a = x + (rs() - .5) * 8, b = z + (rs() - .5) * 8; if (park || Math.abs(a - x) > 2.8 || Math.abs(b - z) > 2.8) rs() < .75 ? fern(g, a, b, .5 + rs() * .9) : mushroom(g, a, b, .7 + rs() * .9); }
+    const sides = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dz]) => sc.ch(c + dx, r + dz) === '#'); if (sides.length && rs() < .22) { const [dx, dz] = pickc(sides), X = x + dx * 3.6, Z = z + dz * 3.6; if (rs() < .5) { g.at(chain(tr(X, .5, Z), ry(dx ? 0 : Math.PI / 2), rx(Math.PI / 2)), g => g.tube('rubble', [[0, -3, 0, .55], [0, 3, 0, .45]], 8, [.4, .3, .18])); for (const o of [-2, 0, 2]) sc.props.push({ x: X + (dz ? o : 0), z: Z + (dx ? o : 0), r: .6, h: 1.1 }); } else { mushroom(g, X, Z, 2.4); sc.props.push({ x: X, z: Z, r: .5, h: 3 }); } }
+  }
+  for (const [c, r] of [[5, 7], [14, 7], [14, 11], [5, 11], [13, 12], [6, 12], [6, 8]]) { const p = at(c, r); bigTree(g, sc, p.x + (rs() - .5) * 2, p.z + (rs() - .5) * 2, 13 + rs() * 4); }
+  // rope bridges: over the river, and between the low cliffs
+  for (const [c0, r0, c1, r1] of [[9, 8, 9, 11], [13, 15, 15, 15]]) { const a = at(c0, r0), b = at(c1, r1), ew = r0 === r1, x0 = ew ? a.x + h - .4 : a.x - 2, x1 = ew ? b.x - h + .4 : a.x + 2, z0 = ew ? a.z - 2 : a.z + h - .4, z1 = ew ? a.z + 2 : b.z - h + .4, y = LOW + .1; sc.decks.push({ x0, x1, z0, z1, y }); const len = ew ? x1 - x0 : z1 - z0;
+    for (let i = .4; i < len; i += .85) g.box('rubble', ew ? x0 + i : a.x, y - .2, ew ? a.z : z0 + i, ew ? .7 : 4, .2, ew ? 4 : .7, mix([.6, .42, .22], [.46, .32, .18], rs()), 2);
+    for (const s of [-1, 1]) { const E = i => ew ? [x0 + i, y + 1 + .5 * Math.pow(i / len * 2 - 1, 2), a.z + s * 2] : [a.x + s * 2, y + 1 + .5 * Math.pow(i / len * 2 - 1, 2), z0 + i]; for (let i = 0; i < 8; i++) { const p = E(i * len / 8), q = E((i + 1) * len / 8); g.tube('plain', [[...p, .07], [...q, .07]], 4, [.75, .62, .35]); g.tube('plain', [[p[0], y, p[2], .04], [...p, .04]], 4, [.75, .62, .35]); } } }
+  // the lab's broken glass dome, and its big sign: a dinosaur egg
+  const dm = at(17, 9.5); g.at(tr(dm.x - 1, 9, dm.z), g => { for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283; if (i % 4 !== 3) g.tube('metal', [0, .5, 1, 1.4].map(t => [Math.sin(a) * 3.4 * Math.cos(t), Math.sin(t) * 3.4, Math.cos(a) * 3.4 * Math.cos(t), .09]), 5, [.85, .9, .9]); } g.ball('plain', 0, 1.2, 0, .8, 1.1, .8, (u, a) => glow(Math.sin(u * 12 + Math.sin(a * 4)) > .3 ? [.2, .7, .45] : [.5, 1, .7]), 12, 9); }); sc.props.push({ x: dm.x - 1, z: dm.z, r: 2.6, h: 13 });
+  // the river bed: old lab crates, weeds and glowing coral; a waterfall at one end
+  g.at(tr(0, BED, 0), g => { for (let i = 0; i < 26; i++) { const x = L.x0 + 7 + rs() * (L.x1 - L.x0 - 14), z = L.z0 + 6.5 + rs() * (L.z1 - L.z0 - 13); if (i % 4 === 0) g.at(chain(tr(x, 0, z), ry(rs() * 6), rz(.3)), g => g.box('metal', 0, 0, 0, 1.6, 1.3, 1.6, [.6, .75, .7], 2)); else if (i % 4 === 1) for (let k = 0; k < 4; k++) g.tube('plain', [[x + k * .4, 0, z, .16], [x + k * .55 - .3, 1 + rs(), z + rs() - .5, .1]], 6, glow(pickc([[1, .4, .6], [.2, .9, .8], [1, .65, .2]]))); else fern(g, x, z, 1.2 + rs() * 1.5); } });
+  sc.water = mesh(g => patch(g, 'plain', L.x0, L.z0, L.x1, L.z1, 1, () => LAKE, [1, 1, 1], 12));
+  sc.eggs = [[8, 4], [11.5, 9.5], [15, 12], [16.4, 7.4], [16, 17]].map(p => at(...p));
+  sc.doors = [[2, 8, -1, 0, 'friend'], [17, 4, 1, 0, 'trap'], [8, 16, 1, 0, 'loot']].map(([c, r, nx, nz, kind]) => { const m = at(c, r); return { key: c + ',' + r, kind, nx, nz, cx: m.x, cz: m.z, x: m.x + nx * h, z: m.z + nz * h }; });
+  sc.trail = [[11.3, 8], [10.7, 8], [10, 8], [9, 8], [9, 8.8], [9, 9.5], [9, 10.2], [9, 11], [13.3, 16], [12.7, 16], [12, 16], [13, 15], [14, 15], [15, 15], [7, 9.5], [8, 9.5], [10.7, 9.5], [12.4, 9.5], ...sc.pits.flatMap(p => [[p.c - .12, p.r0], [p.c + .12, p.r0]])].map(p => at(...p)); // two coins on every pit: bait!
+  const k = sc.marks['3'][0]; sc.crane = { x: k.x, z: k.z, y: 5.6 }; bigTree(g, sc, k.x - 4, k.z, 11); g.tube('rubble', [[k.x - 4, 8.6, k.z, .5], [k.x - 1.6, 9.6, k.z, .35], [k.x + .6, 9.5, k.z, .22]], 7, [.4, .3, .2]);
+  footprints(sc, [[8, 13], [7, 14.2], [5, 14.2], [5, 16], [3.6, 16]]);
+  sc.vents = []; sc.fallZones = [[4, 2], [15, 2], [1, 8], [18, 15]].map(p => at(...p));
+  sc.spawns = [['spider', 9, 13.4, 1], ['spider', 4, 14, 1], ['raptor', 2, 14], ['spider', 15, 14, 1], ['spider', 12, 14], ['slime', 11, 12], ['spider', 7, 6, 1], ['raptor', 16, 11], ['tara', 9.5, 6], ['spider', 11, 6.4, 1], ['spider', 1, 9], ['tara', 17, 6], ['tara', 2, 6], ['spider', 18, 10], ['slime', 1, 13], ['rex', 15, 2.2], ['spider', 13, 5, 1], ['carno', 18, 3], ['rex', 4, 2.2], ['spider', 6, 3, 1], ['raptor', 9.5, 2.4], ['ptero', 9, 15], ['ptero', 4, 9], ['ptero', 15, 6]].map(([type, c, r, hang]) => ({ type, ...at(c, r), ram: null, hang: !!hang }));
+  sc.friends = [[7, 12], [12, 7], [4, 11], [13, 14]].map(p => at(...p));
+  // webs strung across the corners of the cliffs
+  for (const [c, r, a, y, s] of [[1, 6, .7, 7, 3.4], [18, 6, -.7, 7, 3.4], [5, 2, 0, 9, 3], [14, 2, 0, 9, 3], [6, 15, 0, 7, 3.6], [1, 14, .8, 7, 3], [18, 14, -.8, 7, 3]]) { const p = at(c, r); g.at(chain(tr(p.x, y, p.z), ry(a), rx(.2)), g => web(g, s, .035)); }
+  gateway(sc, g, G0, [.52, .54, .42]); g.at(tr(0, 12, sc.gate.z + h + .9), g => web(g, 4, .06));
+  return finish(sc, G0, g);
+};
+/* ---------- the Spider Queen's nest ---------- */
+SCENES.nest = () => {
+  R.reseed(808); const sc = base('nest', ARENA, 7, { fog: [.2, .13, .27], top: [.08, .05, .14], sun: R.norm([.3, 1, .35]), sunC: [.7, .62, .88], sky: [.42, .36, .56], gnd: [.2, .16, .26], fogD: 1 / 80, indoor: false }, { arena: true, jungle: true });
+  const G0 = new Geo(), g = new Geo(), C = 7, h = C / 2; sc.pools = [];
+  for (let r = 0; r < sc.rows; r++) for (let c = 0; c < sc.cols; c++) { const { x, z } = sc.xz(c, r);
+    if (sc.ch(c, r) === '#') { const d = Math.hypot(x, z), k = Math.max(0, d - 33); for (let i = 0; i < 3; i++) g.box('rubble', x + rs() - .5, 0, z + rs() - .5, C - i * 1.3, 5 + k * .5 + i * 3 + rs() * 3, C - i * 1.3, mix([.36, .3, .4], [.28, .33, .3], rs()), 5, 'grass', [.2, .3, .2]); if (rs() < .5) g.at(tr(0, 7 + k * .5, 0), g => tree(g, x, z, 7 + rs() * 5)); continue; }
+    G0.quad('rubble', [x - h, 0, z + h], [x + h, 0, z + h], [x + h, 0, z - h], [x - h, 0, z - h], [.42 + rs() * .05, .36, .46], 2, 2, [0, 1, 0]); }
+  G0.at(chain(tr(0, .05, 0), rx(-Math.PI / 2)), g => web(g, 21, .11, glow([.42, .4, .52]))); // the whole floor is one giant web
+  for (let i = 0; i < 14; i++) { const a = i * .449 + .2, d = 30 + rs() * 3, x = Math.sin(a) * d, z = Math.cos(a) * d; if (z > 26) continue; if (i % 3 === 0) { for (let k = 0; k < 5; k++) g.ball('plain', x + rs() * 3 - 1.5, .6 + (k > 2 ? 1 : 0), z + rs() * 3 - 1.5, .8, .95, .8, u => glow(mix([.5, .42, .62], [.85, .8, .9], u)), 9, 7); } else { g.tube('plain', [[x, 22, z, .05], [x, 6, z, .05]], 4, SILK); g.ball('plain', x, 4.6, z, .9, 1.7, .9, (u, a) => Math.sin(a * 3 + u * 22) > .2 ? [.95, .95, .9] : [.7, .7, .68], 10, 9); } }
+  for (let i = 0; i < 8; i++) { const a = i * .785 + .4; if (Math.cos(a) > .85) continue; g.at(chain(tr(Math.sin(a) * 33, 8, Math.cos(a) * 33), ry(a + Math.PI), rx(-.25)), g => web(g, 6.5, .06)); }
   return finish(sc, G0, g);
 };
 })();

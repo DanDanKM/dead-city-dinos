@@ -25,6 +25,8 @@ const FX = {
   step: (a, t) => tone(a, t, .12, .1, 'sine', 70, 40),
   roar: (a, t) => growl(a, t, 1.3, .34, 62), snarl: (a, t) => growl(a, t, .5, .16, 150), mega: (a, t) => { growl(a, t, 1.7, .5, 48); hiss(a, t, 1.4, .3, 'lowpass', 1200, 80); },
   friend: (a, t) => { tone(a, t, .45, .12, 'triangle', 330, 500, .06); tone(a, t + .4, .5, .12, 'triangle', 500, 390, .06); },
+  boing: (a, t) => { tone(a, t, .16, .2, 'sine', 170, 520); tone(a, t + .13, .3, .16, 'triangle', 520, 260); },
+  shriek: (a, t) => { const f = 900 + Math.random() * 500; tone(a, t, .16, .12, 'sawtooth', f, f * 1.9, .02, 5200); tone(a, t + .14, .5, .13, 'sawtooth', f * 1.9, f * .7, .02, 5200); for (let i = 0; i < 5; i++) tone(a, t + .16 + i * .09, .09, .07, 'square', f * (1.9 - i * .22), f * (1.5 - i * .2), .01, 4200); },
   hurt: (a, t) => { tone(a, t, .35, .2, 'sawtooth', 260, 80, .005, 900); hiss(a, t, .15, .2, 'lowpass', 1200, 200); },
   coin: (a, t) => { tone(a, t, .07, .06, 'square', 988, 988); tone(a, t + .07, .2, .06, 'square', 1319, 1319); },
   splat: (a, t) => { hiss(a, t, .25, .25, 'lowpass', 1600, 200, 4); tone(a, t, .2, .12, 'sine', 260, 70); },
