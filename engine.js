@@ -544,7 +544,7 @@ $('setBtn').onclick = () => { $('pause').classList.add('hidden');
 $('lockGo').onclick = () => {
   if (parseInt($('lockA').value, 10) !== lockAns) { $('lockQ').textContent = 'Not quite — ask a grown-up!'; return; }
   $('lockBox').classList.add('hidden'); $('setBox').classList.remove('hidden');
-  $('setLimit').value = String(G.settings.limit); $('setMusic').checked = !!G.settings.music;
+  $('setLimit').value = String(G.settings.limit); $('setMusic').checked = !!G.settings.music; $('setAim').value = G.settings.aim || 'auto';
   $('setFriend').checked = document.documentElement.classList.contains('friend');
   $('playedFor').textContent = Math.round(G.clock.sec / 60) + ' min played this session';
   progressReport(); showOffline();
@@ -565,6 +565,7 @@ function progressReport() {
   }
 }
 $('setMusic').onchange = () => { G.settings.music = $('setMusic').checked; G.saveSettings(); quietUi(); G.settings.music ? G.resumeMusic() : G.stopMusic(); };
+$('setAim').onchange = () => { G.settings.aim = $('setAim').value; G.saveSettings(); };
 $('setLimit').onchange = () => { G.settings.limit = parseInt($('setLimit').value, 10); G.saveSettings(); };
 $('setReset').onclick = () => { G.clock.sec = 0; $('playedFor').textContent = 'Timer reset'; };
 $('setUnlock').onclick = () => { const who = G.coop ? Object.keys(G.coop) : [G.player]; const was = G.player; for (const n of who) { if (G.coop) G.usePlayer(n); G.prog.unlocked = C.levels.length - 1; G.saveProg(); } if (G.coop) G.usePlayer(was); $('playedFor').textContent = 'All levels unlocked for ' + who.join(' + '); };

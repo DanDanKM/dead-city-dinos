@@ -33,6 +33,9 @@ const FX = {
   smash: (a, t) => { for (let i = 0; i < 4; i++) tone(a, t + i * .04, .18, .06, 'triangle', 1500 + Math.random() * 1800, 900); hiss(a, t, .3, .16, 'highpass', 2500, 5000); },
   clink: (a, t) => tone(a, t, .1, .06, 'square', 1500, 1100), buzz: (a, t) => tone(a, t, .4, .12, 'square', 130, 110),
   beep: (a, t) => tone(a, t, .12, .07, 'sine', 1250, 1250), pick: (a, t) => [523, 659, 784, 1047].forEach((f, i) => tone(a, t + i * .08, .25, .1, 'triangle', f, f)),
+  heart: (a, t) => { tone(a, t, .16, .42, 'sine', 66, 40, .012); tone(a, t + .2, .2, .3, 'sine', 58, 34, .012); },
+  creak: (a, t) => { for (let i = 0; i < 4; i++) tone(a, t + i * .19 + Math.random() * .05, .16, .07, 'sawtooth', 120 + Math.random() * 50, 85, .03, 700); hiss(a, t + .5, 1, .07, 'highpass', 2600, 1500, 1, .3); },
+  note0: (a, t) => tone(a, t, .45, .16, 'triangle', 392, 392), note1: (a, t) => tone(a, t, .45, .16, 'triangle', 494, 494), note2: (a, t) => tone(a, t, .45, .16, 'triangle', 587, 587), note3: (a, t) => tone(a, t, .45, .16, 'triangle', 784, 784),
   warn: (a, t) => tone(a, t, .5, .07, 'sine', 900, 300), door: (a, t) => { hiss(a, t, 1.4, .25, 'lowpass', 500, 90, 3, .2); tone(a, t, 1.3, .16, 'sawtooth', 50, 70, .2, 300); }
 };
 G.fx = (n, delay = 0) => { const ac = ready(); if (ac && live < 26 && FX[n]) FX[n](ac, ac.currentTime + delay + .005); };
@@ -47,7 +50,7 @@ const hz = n => 440 * Math.pow(2, (n - 69) / 12);
 G.tune = name => {
   const ac = ready(); if (!ac || !G.settings.music) { next = 0; return; }
   const T = TUNES[name], now = ac.currentTime; if (next < now) next = now + .06; if (next > now + .15) return;
-  const len = 60 / T.bpm / 2, v = (G.speaking() ? .35 : 1) * (G.settings.musicVol ?? 1), t = next, b = T.bass[step % T.bass.length], m = T.bell[step % T.bell.length];
+  const len = 60 / T.bpm / 2, v = (G.speaking() ? .35 : 1) * (G.settings.musicVol ?? 1) * Math.max(.02, G.quieter ?? 1), t = next, b = T.bass[step % T.bass.length], m = T.bell[step % T.bell.length];
   if (b) { tone(ac, t, len * (T.drums ? 1.1 : 6), .13 * v, 'sawtooth', hz(b), hz(b), .02, T.drums ? 420 : 240); if (!T.drums) tone(ac, t, len * 7, .035 * v, 'triangle', hz(b + 24), hz(b + 24) * 1.003, .8); }
   if (m) { tone(ac, t, T.drums ? .25 : 1.6, .035 * v, T.hard ? 'square' : 'sine', hz(m), hz(m), .01); if (!T.drums) tone(ac, t + len * 1.5, 1.2, .014 * v, 'sine', hz(m), hz(m)); }
   if (T.drums) { if (step % 4 === 0) tone(ac, t, .2, .24 * v, 'sine', 120, 38); if (step % 8 === 4) hiss(ac, t, .16, .11 * v, 'bandpass', 1900, 900); if (step % 2 || T.hard) hiss(ac, t, .04, .04 * v, 'highpass', 7000, 8000); }

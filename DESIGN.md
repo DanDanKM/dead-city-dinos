@@ -65,7 +65,7 @@ Approved by Dad on 26/12/2026. Felix's idea, for Felix (5) and Remi (3, easy lev
 - Before Blaze learns to fly, the jet pack isn't there; it appears when it is earned.
 
 ## Clearer, easier to steer (26 December 2026)
-- **Steering.** Turns sharper while moving, a quick run in short bursts (Q or the puff button), and the view pulls back when Blaze goes backwards. The target button works like a controller: hold it to shoot and slide to aim. Tapping the screen no longer shoots for the older players.
+- **Steering.** Turns sharper while moving, a quick run in short bursts (Q or the puff button), and the view pulls back when Blaze goes backwards. The target button works like a controller: hold it to shoot and slide to aim. (27 December: this is now for age 7 and up only, see the first iPad playtest below.)
 - **Busy fights.** Baddies wait their turn, stand out from the background and show who is about to attack.
 - **Never stuck.** Roof edges and wall gaps push Blaze free. `test/stuck.js` and `test/drive.js` look for places to get stuck.
 - **Slower rewards.** Crates open the guns more slowly; levels are bought with coins in the shop (upgrades, armour, hats, museum). Treasure behind doors pops out and waits before Blaze picks it up.
@@ -79,6 +79,15 @@ Approved by Dad on 26/12/2026. Felix's idea, for Felix (5) and Remi (3, easy lev
 - **Powers.** Slow time (Y), a saucer beam (U) and a supernova (N).
 - **Where it lives.** `sky.js`, `scenes2.js`, `models2.js`, `modes/beyond.js`, `modes/brains.js`, `modes/shop.js`. They hook into `modes/world.js` through `G.X` and use its helpers through `G.K`.
 - **First monster made easier.** The Slime King throws fewer, slower blobs and sends one weak little slime at a time in his last stage.
+
+## After the first iPad playtest (27 December 2026)
+What we learned: the aim stick is too much for younger players, turning round when attacked from behind was hard, tips repeated too much, there was too much treasure and falling stuff, and the code door was confusing. The aim is a game that is intuitive, challenging, suspenseful and growing with the player.
+- **Tap to aim** for everyone under 7: tap a baddie for one shot, hold to keep shooting. The aim stick is for 7 and up. Grown-ups can choose in the settings. Remi keeps her big button.
+- **Spin.** A red button with the baddie's picture shows who is out of sight (left, right or behind). Tap it and Blaze whips round in a third of a second, safe while he turns, and his tail knocks small baddies back. Pulling the left thumb right back does the same when nobody is in front. Remi spins by herself.
+- **Tips are learned.** `modes/coach.js` remembers what each player has been told. Most tips are said two or three times ever, then never again.
+- **Quiet, then something big.** One big moment at a time. The music fades, a heart beats and the edges go dark first. Far fewer rocks, space junk, chests and loose coins.
+- **It grows.** Difficulty goes up a little after each win and down after each loss (`G.prog.grit`), and with each world. Later, small baddies run round behind and a pack comes once per world. The easy level stays gentle.
+- **Puzzles** (`modes/brains.js`): the code door keeps the clues found on screen, lights up the next one and keeps right answers after a miss. New: odd one out, copy the tune, feed the dinosaur, what comes next. Each has five levels that go up by world and by how the player does; Remi stays on the first two. A hand shows what to do when they are stuck. Treasure doors now open with one of these.
 
 ## Going public (26 December 2026)
 - `about.html` is the public game page, `press/` holds its pictures. `tools\Make-Release.ps1` makes the two downloads in `release\` (not in git): one for itch.io, one that runs from a folder on a PC with its voices packed in `voice-pack.js`.

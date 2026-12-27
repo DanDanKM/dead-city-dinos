@@ -12,7 +12,8 @@ Then open http://localhost:8771/ in Chrome or Edge.
 |---|---|---|
 | Ride | arrow keys or WASD | left thumb |
 | Look and aim up or down | mouse up or down (or I and K) | slide on the right side |
-| Shoot | space bar | hold 🎯 and slide to aim |
+| Shoot | space bar | tap a baddie, or hold a finger on it to keep shooting. From age 7: hold 🎯 and slide to aim. Remi: the big 🎯 aims by itself |
+| Spin round | X | tap the red button that shows who is behind you, or pull the left thumb right back |
 | Fly | hold F | hold 🚀 |
 | Climb | ride straight at the thick green vines | the same |
 | Swim and dive | ride into the lake, hold C to dive | hold 🤿 |
@@ -25,6 +26,8 @@ Then open http://localhost:8771/ in Chrome or Edge.
 ## Files
 | File | What |
 |---|---|
+| `modes/coach.js` | fits the game to each player: how hard it is, which tips they already know, quiet moments before something big, tap or stick aiming |
+| `modes/brains.js` | the door puzzles, each with five levels |
 | `content.js` | game data and every spoken line (strict JSON) |
 | `gl.js` | the 3D renderer and shape builder |
 | `models.js` | dinosaurs, people, slimes, spiders, guns, things to find |

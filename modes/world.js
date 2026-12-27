@@ -21,7 +21,7 @@ const scene = n => scenes[n] || (scenes[n] = SCENES[n]());
 G.scene = scene;
 /* what this player has found so far: kept even if Blaze is beaten */
 const found = (w = S ? S.world : 'city') => { const P = G.prog; P.guns = P.guns || [1, 0, 0]; P[w] = P[w] || { relics: [], code: G.shuffle(C.symbols.map(s => s[0])).slice(0, 3), door: false, story: false }; return P[w]; };
-const talk = (k, gap = 14, now = false) => { if (S.said[k] !== undefined && S.t - S.said[k] < gap) return false; if (!now && G.speaking()) return false; S.said[k] = S.t; now ? sayNow(k) : say(k); return true; };
+const talk = (k, gap = 14, now = false) => { if (S.said[k] !== undefined && S.t - S.said[k] < gap) return false; const tut = k.startsWith('tut_'); if (!now && (G.speaking() || (!tut && S.t < (S.quiet || 0)))) return false; if (!tut && X.known(V(k))) return false; S.said[k] = S.t; if (!tut) X.heard(V(k)); if (!now) S.quiet = S.t + 14; now ? sayNow(k) : say(k); return true; }; // each tip is only said a few times ever (coach.js), and never two chats in a row
 const toast = (s, col = '#ffe14d') => { S.toast = { s, col, t: 2.4 }; };
 
 /* ---------- skills: Blaze learns to climb, dive and fly as the game goes on ---------- */
@@ -47,8 +47,8 @@ function start(run, step) {
   S.buddy = G.player === 'Remi' ? 'Felix' : 'Remi'; X.start(S);
   found(); startSkills(); G.setPad('none'); S.P.max = S.P.hp = 6 + 2 * (G.prog.armour || 0); S.zip = 1; S.zipT = 0; load(step.map);
   setButtons(); S.title = { t0: .3, big: S.sc.big ? run.level.name.toUpperCase() : BOSSN[S.world], small: S.sc.big ? 'CHAPTER ' + (C.levels.indexOf(run.level) + 1) : '' };
-  if (S.sc.big) { S.need = S.sc.need[easy ? 0 : 1]; sayNow('city_go'); }
-  else { spawnKing(); sayNow('boss_go'); if (G.shopDeal()) G.showCard('🛒', '🪙 ' + (G.prog.coins || 0) + ' ➜ 🛡️ ⭐ 🎩', '', '▶', null, '🛒', shopStop); } // coins are lost if the monster wins, so there is one last chance to spend them
+  if (S.sc.big) { S.need = S.sc.need[easy ? 0 : 1]; X.hello('city_go'); }
+  else { spawnKing(); X.hello('boss_go'); if (G.shopDeal()) G.showCard('🛒', '🪙 ' + (G.prog.coins || 0) + ' ➜ 🛡️ ⭐ 🎩', '', '▶', null, '🛒', shopStop); } // coins are lost if the monster wins, so there is one last chance to spend them
 }
 /* a quick visit to the shop, then straight back to where the rider was */
 function shopStop() { const w = G.mode; letGo(); G.setMode(G.modes.shop, () => { G.mode = w; const p = S.P, m = 6 + 2 * (G.prog.armour || 0); p.hp += m - p.max; p.max = m; S.saveT = S.t; }); }
@@ -66,9 +66,9 @@ function load(name) {
     if (!has(2)) S.obj.push({ id: 'crane', x: s.crane.x, z: s.crane.z, r: 1.2, h: 7.6, y0: 4, aimY: s.crane.y, need: 0, hp: 2 });
     for (const n of [1, 2]) if (!has(RELIC_OF[n])) { const q = s.marks[n][0]; S.items.push({ kind: 'relic', id: RELIC_OF[n], x: q.x, z: q.z, y: 1, vy: 0, t: 0 }); }
     c.eggs = c.eggs || []; s.eggs.forEach((q, id) => { if (!c.eggs.includes(id)) S.items.push({ kind: 'egg', id, x: q.x, z: q.z, y: s.floor(q.x, q.z) + 1.1, vy: 0, t: 0 }); });
-    s.trail.forEach(q => S.items.push({ kind: 'coin', n: 2, x: q.x, z: q.z, y: s.floor(q.x, q.z) + .9, vy: 0, t: 0 }));
+    s.trail.forEach((q, i) => i % 2 || S.items.push({ kind: 'coin', n: 2, x: q.x, z: q.z, y: s.floor(q.x, q.z) + .9, vy: 0, t: 0 }));
     X.load(s); S.doors = s.doors.map(d => { s.block.add(d.key); return { ...d, up: 0 }; }); { const d = S.doors[0]; S.F.push({ x: d.cx, z: d.cz, yaw: Math.atan2(d.nx, d.nz), ph: 0, sp: 0, t: 0, go: null, flee: 0, love: 0, lost: true }); }
-    for (const [cc, rr] of [[1, 18], [18, 18], [1, 2], [18, 2], [13, 5], [7, 16], [2, 11]]) { const q = s.xz(cc, rr); if (!s.solid(q.x, q.z)) S.items.push({ kind: rr === 18 ? 'heart' : 'crate', x: q.x, z: q.z, y: .8, vy: 0, t: 0 }); }
+    for (const [cc, rr] of [[1, 18], [18, 18], [18, 2], [2, 11]]) { const q = s.xz(cc, rr); if (!s.solid(q.x, q.z)) S.items.push({ kind: rr === 18 ? 'heart' : 'crate', x: q.x, z: q.z, y: .8, vy: 0, t: 0 }); }
   }
 }
 function spawn(type, x, z, ram = null) { const k = KIND[type], hp = k.hp * (S.easy ? .6 : 1); const e = { type, k, x, z, y: k.flies ? 11 : ground({ x, z }), home0: { x, z }, hp, max: hp, yaw: ram ?? rnd(0, 6), ph: rnd(0, 6), sp: 0, t: rnd(0, 9), awake: false, ram, cd: 1, wind: 0, freeze: 0, slow: 0, hit: 0, tip: 0, jaw: 0, dash: 0, squash: 0 }; S.E.push(e); return e; }
@@ -153,22 +153,24 @@ const shake = (v, x, z) => { const d = x === undefined ? 0 : Math.hypot(x - S.P.
 const near = (o, d = 45) => dist(o, S.P) < d;
 
 /* ---------- shooting ---------- */
+/* two ways to aim by touch: tap or hold the screen where the shot should go (the younger ones), or the aim stick on the right (from 7, or if a grown-up says so) */
+const tapAim = () => !G.aimStick();
 /* what the hero would hit: the closest thing in front (or near the finger). Friends are never aimed at, but they can get in the way! */
 function target(px, py) {
   const p = S.P, L = [...S.E.filter(e => !e.dead && e.awake !== null), ...S.obj]; let best = null, bs = 1e9;
   for (const e of L) { const d = dist(e, p); if (d > 46) continue; const y = e.aimY || (e.y + e.k.h * .55), dv = Math.abs(Math.atan2(y - p.y - 3.5, Math.max(4, d)) - p.look);
-    let v; if (px !== undefined) { const q = R.project(e.x, y, e.z); if (!q) continue; v = Math.hypot(q.x - px, q.y - py); if (v > 70 + 500 / Math.max(4, q.d) * (e.r || e.k.r)) continue; v += d; }
-    else { const a = Math.abs(wrap(Math.atan2(e.x - p.x, e.z - p.z) - (p.view ?? p.yaw))); if (a > (S.easy ? 1 : S.aimS ? .4 : .62) || dv > (S.easy ? 1.4 : .5)) continue; v = d * (S.easy ? 1 + a * 2.5 + dv * 1.5 : .6 + a * 5 + dv * 2.5) + (e.k ? 0 : e.id === 'keg' ? 6 : 16); if (e.id && d > 24) continue; if (e.id === 'keg' && !X.handy(e, d)) continue; } // the easy level likes what is near, the others what they point at
+    let v; if (px !== undefined) { const q = R.project(e.x, y, e.z); if (!q) continue; v = Math.hypot(q.x - px, q.y - py); if (v > (70 + 500 / Math.max(4, q.d) * (e.r || e.k.r)) * (touch ? X.tough(1.5, 1) : 1)) continue; v += d; }
+    else { const a = Math.abs(wrap(Math.atan2(e.x - p.x, e.z - p.z) - (p.view ?? p.yaw))); if (a > (S.easy ? 1 : S.aimS ? .4 : tapAim() && touch ? X.tough(.95, .6) : .62) || dv > (S.easy ? 1.4 : tapAim() && touch ? .8 : .5)) continue; v = d * (S.easy ? 1 + a * 2.5 + dv * 1.5 : .6 + a * 5 + dv * 2.5) + (e.k ? 0 : e.id === 'keg' ? 6 : 16); if (e.id && d > 24) continue; if (e.id === 'keg' && !X.handy(e, d)) continue; } // the easy level likes what is near, the others what they point at
     if (v < bs && (e.id || sees(p, e))) { bs = v; best = e; } }
   return best;
 }
 function fire(px, py) {
-  const p = S.P, t = target(px, py); if (S.easy && t) S.gun = need(t);
+  const p = S.P, t = target(px, py) || (px !== undefined && touch && tapAim() ? target() : null); if (S.easy && t) S.gun = need(t);
   const u = GUN[S.gun], lv = G.prog.guns[S.gun], mx = p.x + Math.sin(p.yaw) * .6, mz = p.z + Math.cos(p.yaw) * .6, my = p.y + 3.55; let ax, ay, az;
   if (t) { ax = t.x; ay = t.aimY || t.y + t.k.h * .55; az = t.z; }
   else if (R.cam) { const d = R.ray(px ?? W / 2, py ?? AIMY), e = R.cam.eye; let k = 12; while (k < 60 && S.sc.floor(e[0] + d[0] * k, e[2] + d[2] * k, e[1] + d[1] * k) < e[1] + d[1] * k) k += 1.5; ax = e[0] + d[0] * k; ay = e[1] + d[1] * k; az = e[2] + d[2] * k; const vw = p.view ?? p.yaw; if (Math.abs(wrap(Math.atan2(ax - mx, az - mz) - vw)) > 1.6) { ax = mx + Math.sin(vw) * 30; az = mz + Math.cos(vw) * 30; } }
   else { ax = mx + Math.sin(p.yaw) * 30; az = mz + Math.cos(p.yaw) * 30; ay = 1.4; }
-  const a = Math.atan2(ax - mx, az - mz), L = Math.hypot(ax - mx, az - mz); p.aim = wrap(a - p.yaw); p.pitch = Math.atan2(ay - my, L); p.kick = 1; S.cool = u.cd;
+  if (t && t.k && px !== undefined) S.face = { e: t, t: .7 }; const a = Math.atan2(ax - mx, az - mz), L = Math.hypot(ax - mx, az - mz); p.aim = wrap(a - p.yaw); p.pitch = Math.atan2(ay - my, L); p.kick = 1; S.cool = u.cd;
   const n = S.gun === 0 ? lv : 1;
   for (let i = 0; i < n; i++) { const b = a + (i - (n - 1) / 2) * .045, c = Math.cos(p.pitch); S.shots.push({ gun: S.gun, lv, x: mx + Math.sin(b) * 1.1, y: my + Math.sin(p.pitch), z: mz + Math.cos(b) * 1.1, vx: Math.sin(b) * c * u.sp, vy: Math.sin(p.pitch) * u.sp, vz: Math.cos(b) * c * u.sp, t: 0, tgt: t }); }
   G.fx(u.snd); burst(mx + Math.sin(a) * 1.4, my + .1, mz + Math.cos(a) * 1.4, S.gun ? 4 : 2, u.c, 2.5, { life: .15, s0: .5, g: 0 });
@@ -189,12 +191,12 @@ function hurt(e, gun, dmg) {
 }
 function kill(e, gun) {
   e.dead = true; const y = e.y + e.k.h * .5; G.fx(gun === 1 ? 'smash' : e.type === 'slime' ? 'splat' : 'boom'); burst(e.x, y, e.z, 26, gun === 1 ? [.5, .9, 1] : gun === 2 ? [1, .45, .1] : [1, .85, .4], 9, { s0: .7 }); smoke(e.x, y - e.k.h * .2, e.z, 8, [.5, .45, .4], e.k.r * 1.6); shake(e.k.big ? .7 : .2, e.x, e.z);
-  for (let i = 0; i < e.k.coins && i < 14; i++) drop('coin', e.x, e.z, y, Math.max(1, Math.round(e.k.coins / 14)));
+  { const m = Math.min(5, Math.ceil(e.k.coins / 3)); for (let i = 0; i < m; i++) drop('coin', e.x, e.z, y, Math.max(1, Math.round(e.k.coins / m))); } // a few good coins, not a carpet of them
   S.stop = e.k.big ? .13 : .05; { const q = S.streak = S.streak && S.t - S.streak.t < 5 ? S.streak : { n: 0 }; q.n++; q.t = S.t; if (q.n > 1 && !e.mini) { G.fx('coin', .1); G.earn(Math.min(5, q.n)); } }
-  if (e.mini) return; S.kills++; for (const q of everyone()) q.beat = (q.beat || 0) + 1;
-  if (e.k.big || (e.type === 'carno' && S.kills % 2)) drop('crate', e.x, e.z, y); else if (S.P.hp < S.P.max && Math.random() < .4) drop('heart', e.x, e.z, y);
+  X.beat(e); if (e.mini) return; S.kills++; for (const q of everyone()) q.beat = (q.beat || 0) + 1;
+  if (e.k.big) drop('crate', e.x, e.z, y); else if (S.P.hp < S.P.max && Math.random() < (S.easy ? .4 : X.tough(.42, .2))) drop('heart', e.x, e.z, y);
   if (e.home) { S.flags = S.flags || []; S.flags.push({ x: e.home.x, z: e.home.z, y: 0 }); G.earn(20); toast('🏢 +20 🪙'); talk('saved', 1); }
-  else if (Math.random() < .3) talk(G.nameKey('great'), 25);
+  else if (Math.random() < .14) talk(G.nameKey('great'), 100);
   if (S.sc.big && !S.gateOpen && S.kills >= S.need) openGate();
 }
 function openGate() { S.gateOpen = true; G.fx('door'); G.fx('pick', .3); S.sc.marks.G.forEach(q => S.sc.block.delete(q.c + ',' + q.r)); S.path = null; talk('gate_open', 5, true); toast('⬆️ 🚪'); }
@@ -236,17 +238,17 @@ function roar() {
 function ouch(n, x, z) {
   const p = S.P; if (p.inv > 0 || S.novaT > 0 || S.safeT > 0 || S.over || S.win || S.show || p.leap) return; if (S.guard > 0) { p.inv = .5; G.fx('clink'); burst(p.x, p.y + 2.5, p.z, 14, [.4, .9, 1], 9); return; } p.inv = 1.6; G.fx('hurt'); shake(.7); S.red = 1;
   if (x !== undefined) { const a = Math.atan2(p.x - x, p.z - z); p.kx = Math.sin(a) * 9; p.kz = Math.cos(a) * 9; }
-  if (S.easy) { p.hp = Math.max(1, p.hp - 1); return; } // the easy level never ends in tears
-  p.hp -= n; if (p.hp <= 0) { p.hp = 0; S.over = 3; G.fx('mega'); sayNow('dead'); smoke(p.x, 1, p.z, 14); } else if (p.hp <= 2) talk('low_hearts', 15);
+  if (S.easy) { X.knock(); p.hp = Math.max(1, p.hp - 1); if (x !== undefined && Math.abs(wrap(Math.atan2(x - p.x, z - p.z) - (p.view ?? p.yaw))) > 1.2) spin({ x, z }); return; } // the easy level never ends in tears
+  p.hp -= n; X.knock(); if (p.hp <= 0) { p.hp = 0; S.over = 3; G.fx('mega'); if (!X.known('dead')) { X.heard('dead'); sayNow('dead'); } smoke(p.x, 1, p.z, 14); } else if (p.hp <= 2) talk('low_hearts', 15);
 }
-function beaten() { // all the coins are gone; this world starts again. Relics, secrets and better guns are kept.
+function beaten() { X.lost(); // all the coins are gone; this world starts again. Relics, secrets and better guns are kept.
   G.prog.coins = 0; G.saveProg(); S.gone = true;
   G.showCard('💥', '🪙 ➜ 0', '', '🔁', () => { if (!G.run) return; G.run.oops += 3; G.run.i = -1; G.nextStep(); });
 }
 
 /* ---------- baddies ---------- */
 function thinkEnemy(e, dt) {
-  const p = S.P, k = e.k, slow = (S.easy ? .62 : 1) * (e.slow > 0 ? .45 : 1), d = dist(e, p);
+  const p = S.P, k = e.k, slow = (S.easy ? X.tough(.58, .8) : X.tough(.84, 1.16)) * (e.slow > 0 ? .45 : 1), d = dist(e, p); if (e.awake && !e.woke) { e.woke = true; X.wake(e); }
   e.t += dt; e.hit = Math.max(0, e.hit - dt * 5); e.tip = Math.max(0, e.tip - dt); e.slow -= dt; e.cd -= dt;
   if (e.freeze > 0) { e.freeze -= dt; e.sp = 0; return; }
   if (e.lift > 0) return X.lifted(e, dt); if (e.hide && X.hidden(e, dt, d)) return;
@@ -258,20 +260,20 @@ function thinkEnemy(e, dt) {
   if (e.type !== 'slime') e.y = ground(e); if (e.awake) X.awake(e, dt); else if (e.ram === null && X.nap(e, dt, d)) return;
   if (!e.awake) {
     if (e.ram !== null) { // bashing a building until someone stops it
-      e.yaw = e.ram; const c = e.t % 2.4; e.jaw = c < .5 ? 1 : 0; e.rear = c > 1.7 && c < 2.1 ? 1 : 0; e.lunge = c > 2.05 && c < 2.3 ? 1.4 : 0;
+      e.yaw = e.ram; const c = e.t % 4.8; e.jaw = c < .5 ? 1 : 0; e.rear = c > 1.7 && c < 2.1 ? 1 : 0; e.lunge = c > 2.05 && c < 2.3 ? 1.4 : 0;
       if (!e.home) { e.home = { x: e.x + Math.sin(e.ram) * 4.5, z: e.z + Math.cos(e.ram) * 4.5 }; }
-      if (c < e.lc && near(e, 60)) { G.fx('thud'); shake(.3, e.x, e.z); smoke(e.x + Math.sin(e.ram) * 3.4, 4, e.z + Math.cos(e.ram) * 3.4, 5); for (let i = 0; i < 3; i++) S.rocks.push({ x: e.x + Math.sin(e.ram) * 3 + rnd(-2, 2), z: e.z + Math.cos(e.ram) * 3 + rnd(-2, 2), y: rnd(7, 11), vy: 0, s: rnd(.25, .5), land: true }); } e.lc = c;
+      if (c < e.lc && near(e, 36)) { G.fx('thud'); shake(.3, e.x, e.z); smoke(e.x + Math.sin(e.ram) * 3.4, 4, e.z + Math.cos(e.ram) * 3.4, 5); for (let i = 0; i < 2; i++) S.rocks.push({ x: e.x + Math.sin(e.ram) * 3 + rnd(-2, 2), z: e.z + Math.cos(e.ram) * 3 + rnd(-2, 2), y: rnd(7, 11), vy: 0, s: rnd(.25, .5), land: true }); } e.lc = c;
     } else { e.sp = .25; e.yaw += Math.sin(e.t * .5) * dt * .5; e.x += Math.sin(e.yaw) * dt; e.z += Math.cos(e.yaw) * dt; e.ph += dt * 3; push(e, k.r); }
     if (d < (e.k.big ? 24 : S.easy ? 18 : 22) && ready() && sees(e, p)) { e.awake = true; e.lunge = e.rear = 0; G.fx(k.snd); e.jaw = 1; if (k.need && !S.said['need_' + k.need]) talk('need_' + k.need, 60, false); }
     return;
   }
   if (!S.path || S.pathT <= 0) { S.path = flow(p.x, p.z); S.pathT = .5; }
   const reach = k.r + 1.9; e.jaw = Math.max(0, e.jaw - dt * 1.5); e.lunge = Math.max(0, (e.lunge || 0) - dt * 4);
-  if (e.wind > 0) { e.wind -= dt; e.sp = 0; e.jaw = 1; turnTo(e, Math.atan2(p.x - e.x, p.z - e.z), dt * 3); if (e.wind <= 0) { e.lunge = 1; e.cd = S.easy ? 2.6 : 1.5; G.fx(k.need ? 'snarl' : 'clink'); if (dist(e, p) < reach + .7 && level(e, p)) ouch(k.dmg, e.x, e.z); } return; }
-  if (d < reach) { e.sp = Math.max(0, e.sp - dt * 4); if (e.cd <= 0 && !S.over && !S.win && level(e, p) && S.E.filter(o => o.wind > 0).length < (S.easy ? 1 : 2)) e.wind = k.need ? .75 : .55; else turnTo(e, Math.atan2(p.x - e.x, p.z - e.z), dt * 3); return; }
+  if (e.wind > 0) { e.wind -= dt; e.sp = 0; e.jaw = 1; turnTo(e, Math.atan2(p.x - e.x, p.z - e.z), dt * 3); if (e.wind <= 0) { e.lunge = 1; e.cd = S.easy ? 2.6 : X.tough(2.2, 1.1); G.fx(k.need ? 'snarl' : 'clink'); if (dist(e, p) < reach + .7 && level(e, p)) ouch(k.dmg, e.x, e.z); } return; }
+  if (d < reach) { e.sp = Math.max(0, e.sp - dt * 4); if (e.cd <= 0 && !S.over && !S.win && level(e, p) && S.E.filter(o => o.wind > 0).length < (S.easy || S.k < .3 ? 1 : S.k < .7 ? 2 : 3)) e.wind = (k.need ? .75 : .55) * (S.easy ? 1.3 : X.tough(1.45, .8)); else turnTo(e, Math.atan2(p.x - e.x, p.z - e.z), dt * 3); return; }
   if ((e.type === 'carno' || e.type === 'gator') && e.dash <= 0 && e.cd <= 0 && d > 8 && d < 19 && clear(e, p)) { e.dash = 1.5; G.fx('snarl'); } // lowers its horns, then charges
   if (e.type === 'tara' && e.cd <= 0 && d > 7 && d < 20 && p.y < 5 && clear(e, p)) { e.cd = S.easy ? 5 : 3.4; e.jaw = 1; webShot(e, 2); }
-  let v = k.sp * slow, dir = toward(e, p, S.path);
+  let v = k.sp * slow, dir = X.flank(e, toward(e, p, S.path), d, dt);
   if (e.dash > 0) { e.dash -= dt; if (e.dash > .9) { v = 0; e.jaw = 1; smoke(e.x, .2, e.z, Math.random() < .3 ? 1 : 0); } else { v *= 2.3; dir = e.yaw + clamp(wrap(dir - e.yaw), -.4, .4); if (e.dash <= 0) e.cd = 3; } }
   for (const o of S.E) if (o !== e && !o.dead) { const q = dist(o, e), m = o.k.r + k.r; if (q < m && q > .01) { e.x += (e.x - o.x) / q * (m - q) * .5; e.z += (e.z - o.z) / q * (m - q) * .5; } }
   turnTo(e, dir, dt * (e.k.big ? 2.4 : 5));
@@ -313,7 +315,7 @@ function hurtKing(e, dmg) {
 /* the Spider Queen: first up on her web (look up!), then charging about on the ground, then wrapped in silk and leaping */
 function babies(e, n) { for (let i = 0; i < n && S.E.filter(o => !o.dead).length < (S.easy ? 3 : 5); i++) { const a = rnd(0, 6.28), m = spawn('spider', clamp(e.x + Math.sin(a) * 6, -22, 22), clamp(e.z + Math.cos(a) * 6, -22, 22)); m.awake = m.hang = m.mini = true; m.y = 8; push(m, 1); } G.fx('snarl'); }
 function thinkQueen(e, dt) {
-  const p = S.P, calm = S.easy ? 1.7 : 1, d = dist(e, p);
+  const p = S.P, calm = S.easy ? 1.7 : X.tough(1.3, .85), d = dist(e, p);
   if (e.phase === 2 && e.y <= 0) return thinkKing(e, dt); if (e.phase === 2 && e.st === 'air') return thinkKing(e, dt);
   e.shield = (e.shield || 0) - dt; e.stT -= dt; e.sp = 0;
   if (e.phase > 0 && e.y > 0) { e.y = Math.max(0, e.y - dt * 15); e.ph += dt * 18; e.sp = 1; if (!e.y) { G.fx('boom'); shake(1); smoke(e.x, .3, e.z, 14); S.rings.push({ x: e.x, z: e.z, r: 1, v: 20, max: 10, c: BC(1) }); if (d < 5.5 && p.y < 4) ouch(1, e.x, e.z); e.st = 'rest'; e.stT = 2 * calm; } return; }
@@ -329,7 +331,7 @@ function thinkQueen(e, dt) {
 /* ORBIT's robot T. rex: laser eyes (get off the red line), rockets from the sky (get off the crosses) and stomps (fly over the wave) */
 const MOVES = [['aim', 'rain', 'aim', 'bots'], ['aim', 'stomp', 'rain', 'bots'], ['stomp', 'aim', 'rain', 'stomp', 'bots']];
 function thinkMech(e, dt) {
-  const p = S.P, calm = S.easy ? 1.7 : 1, d = dist(e, p), to = Math.atan2(p.x - e.x, p.z - e.z); e.shield = (e.shield || 0) - dt; e.stT -= dt; e.sp = 0; e.jaw = Math.max(0, e.jaw - dt); e.rear = Math.max(0, (e.rear || 0) - dt * 2);
+  const p = S.P, calm = S.easy ? 1.7 : X.tough(1.3, .85), d = dist(e, p), to = Math.atan2(p.x - e.x, p.z - e.z); e.shield = (e.shield || 0) - dt; e.stT -= dt; e.sp = 0; e.jaw = Math.max(0, e.jaw - dt); e.rear = Math.max(0, (e.rear || 0) - dt * 2);
   if (Math.random() < dt * 5) smoke(e.x - Math.sin(e.yaw) * 2, 7.5, e.z - Math.cos(e.yaw) * 2, 1, e.phase === 1 ? [1, .4, .1] : e.phase === 2 ? [.8, .95, 1] : [.4, .4, .45], .8);
   if (S.over || S.win) return;
   if (e.st === 'rest') { turnTo(e, to, dt * 1.6); if (d > 11) { const v = 4 / calm; e.x += Math.sin(e.yaw) * v * dt; e.z += Math.cos(e.yaw) * v * dt; e.ph += dt * 3.4; e.sp = .8; const f = Math.floor(e.ph / PI); if (f !== e.lf) { e.lf = f; G.fx('thud'); shake(.25, e.x, e.z); } }
@@ -344,7 +346,7 @@ function thinkMech(e, dt) {
   const q = dist(e, p) + .01; if (q < 5.4 && p.y < 9) { p.x += (p.x - e.x) / q * (5.4 - q); p.z += (p.z - e.z) / q * (5.4 - q); }
 }
 function thinkKing(e, dt) {
-  const p = S.P; e.shield = (e.shield || 0) - dt; e.stT -= dt; const first = e.type === 'king', calm = S.easy ? 1.7 : first ? 1.3 : 1; // the very first monster gives a new rider more time
+  const p = S.P; e.shield = (e.shield || 0) - dt; e.stT -= dt; const first = e.type === 'king', calm = S.easy ? 1.7 : (first ? 1.2 : 1) * X.tough(1.3, .85); // the very first monster gives a new rider more time
   if (e.st !== 'air') { turnTo(e, Math.atan2(p.x - e.x, p.z - e.z), dt * 2); e.squash = Math.sin(e.t * 3) * .04; }
   if (S.over || S.win) return;
   if (e.st === 'rest' && e.stT <= 0) { e.n = (e.n || 0) + 1; if (e.n % 3 === 0 && S.E.filter(o => !o.dead).length < (first ? 3 : 4)) { if (e.type === 'queen') babies(e, S.easy ? 1 : 2); else for (let i = 0; i < (S.easy || e.phase ? 1 : 2); i++) { const a = rnd(0, 6.28), m = spawn('slime', e.x + Math.sin(a) * 6, e.z + Math.cos(a) * 6); m.awake = true; m.hp = .4; m.mini = true; m.col = KCOL[0]; push(m, 1); } G.fx('splat'); e.st = 'rest'; e.stT = 1.5 * calm; }
@@ -361,19 +363,30 @@ function thinkKing(e, dt) {
    behind him. Pulling right back walks backwards, still facing (and shooting) forwards. The harder the push, the faster he goes. */
 const THROW = () => STK.r * .6;
 function steer(dt) { const p = S.P, k = S.stick, m = THROW(), dx = (k.x - k.ox) / m, dy = (k.oy - k.y) / m, L = Math.min(1, Math.hypot(dx, dy)); if (L < .15) { S.rev = false; p.turn *= 1 - Math.min(1, dt * 8); return 0; }
-  const e = S.easy ? .24 : .12; let a = Math.atan2(dx, dy); a = Math.sign(a) * Math.max(0, Math.abs(a) - e) * PI / (PI - e); const aiming = S.t - (S.aimT ?? -9) < .8 || (S.fire && !S.easy); // nearly straight up counts as straight up
+  const e = S.easy ? .24 : .12; let a = Math.atan2(dx, dy); a = Math.sign(a) * Math.max(0, Math.abs(a) - e) * PI / (PI - e); const aiming = !tapAim() && (S.t - (S.aimT ?? -9) < .8 || S.fire);
+  /* tapping players: pulling back with nobody in front whips Blaze round, and he runs that way. With a baddie in front he backs off, still facing it */
+  if (tapAim()) { const raw = Math.atan2(dx, dy); if (k.flip && (Math.abs(raw) < 1.9 || L < .3)) k.flip = false; if (Math.abs(raw) < 2.35 || L < .5 || ahead()) k.bt = 0; else if (!k.flip && !S.spin && (k.bt = (k.bt || 0) + dt) > .09) { k.flip = true; spin(lurker()); } if (k.flip) a = wrap(a + PI); } if (S.spin) { S.rev = false; return .25; } // nearly straight up counts as straight up
   S.rev = Math.abs(a) > (S.rev ? 1.95 : 2.3); let want; if (S.rev) want = p.view - clamp(a - Math.sign(a) * PI, -.8, .8); else want = p.view - (aiming ? clamp(a, -1.5, 1.5) : a);
   /* a helping nose: if a corner is just ahead and there is room beside it, lean that way instead of bumping */
   if (!S.rev && p.on && p.y < 1 && S.sc.big && L > .5 && !S.hand && !S.sc.climbs.some(c => dist(c, p) < 7)) { const free = w => { for (const d of [2.6, 4.2]) for (const q of [-1.2, 1.2]) if (S.sc.floor(p.x + Math.sin(w) * d + Math.cos(w) * q, p.z + Math.cos(w) * d - Math.sin(w) * q, p.y) > p.y + 1.25) return false; return true; }; if (!free(want)) for (const o of [.3, -.3, .6, -.6, .85, -.85]) if (free(want + o)) { want += o; break; } }
   const d = wrap(want - p.yaw), r = (S.zipT > 0 ? 4 : p.wet || p.fly ? 4.5 : 7) * dt, st = clamp(d * (1 - Math.exp(-dt * 11)), -r, r); p.yaw = wrap(p.yaw + st); p.turn += (clamp(-st / dt / 2.6, -1, 1) - p.turn) * Math.min(1, dt * 12);
   const go = .22 + .78 * Math.pow((L - .15) / .85, 1.15); return S.rev ? -.72 * go : go * clamp(Math.cos(d) * 1.15, .3, 1); }
 /* which way the player looks. With the stick, the view follows Blaze gently; the gun stick (or a finger on the right) turns it by hand */
-function look2(dt, keys) { const p = S.P; if (!S.cam || p.view === undefined) p.view = p.yaw; const A = S.aimS;
+function look2(dt, keys) { const p = S.P; if (!S.cam || p.view === undefined) p.view = p.yaw; if (spinning(dt)) return; const A = S.aimS;
+  /* holding a finger near the edge turns that way, and standing still Blaze turns to what was tapped */
+  if (touch && tapAim() && !keys) { const q = S.fire && S.fire.tap ? S.fire : null, m = W * .15, e = q ? (q.x < m ? (m - q.x) / m : q.x > W - m ? (W - m - q.x) / m : 0) : 0; if (e) { p.view = wrap(p.view + e * 2.6 * dt); S.lookT = S.aimT = S.t; } else if (S.face && !S.stick && (S.face.t -= dt) > 0 && !S.face.e.dead) { const v = wrap(Math.atan2(S.face.e.x - p.x, S.face.e.z - p.z) - p.view); if (Math.abs(v) > .2) { p.view = wrap(p.view + clamp(v * 3, -1.8, 1.8) * dt); S.aimT = S.t; } } }
   if (A) { const m = 62, dx = (A.x - A.ox) / m, dy = (A.y - A.oy) / m, L = Math.hypot(dx, dy); if (L > .14) { const v = Math.pow(Math.min(1, (L - .14) / .86), 1.7) * (S.sight ? .72 : 1); p.view = wrap(p.view - dx / L * v * 3 * dt); p.look = clamp(p.look - dy / L * v * 1.5 * dt, -.55, 1.05); S.lookT = S.aimT = S.t; S.looked = (S.looked || 0) + v * dt; } }
   const d = wrap(p.yaw - p.view), hand = S.t - (S.aimT ?? -9) < .8; if (keys) p.view = wrap(p.view + d * (1 - Math.exp(-dt * 9)));
-  else if (S.stick || p.leap) p.view = wrap(p.view + clamp(d * 2.1, -2.7, 2.7) * dt * (hand ? .1 : S.fire && !S.easy ? .5 : S.rev ? .45 : 1));
+  else if (S.stick || p.leap) p.view = wrap(p.view + clamp(d * 2.1, -2.7, 2.7) * dt * (hand ? .1 : S.fire && !tapAim() ? .5 : S.rev ? .45 : 1));
   else if (hand || S.fire) { if (Math.abs(d) > .3) p.yaw = wrap(p.yaw - d * (1 - Math.exp(-dt * 6))); } // standing still: Blaze turns to face where the gun points
   else p.view = wrap(p.view + d * (1 - Math.exp(-dt * 1.6))); }
+/* the whip-round: a quick spin to face whoever is sneaking up. Nobody can bite Blaze while he turns, and his tail knocks the small ones back */
+const unseen = e => { const p = S.P; return !e.dead && !e.hide && (e.awake || e.boss) && e.awake !== null && dist(e, p) < 24 && Math.abs(wrap(Math.atan2(e.x - p.x, e.z - p.z) - (p.view ?? p.yaw))) > .95; };
+const lurker = () => S.E.filter(unseen).sort((a, b) => dist(a, S.P) - dist(b, S.P))[0] || null, ahead = () => { const p = S.P; return S.E.some(e => !e.dead && !e.hide && (e.awake || e.boss) && dist(e, p) < 26 && Math.abs(wrap(Math.atan2(e.x - p.x, e.z - p.z) - p.view)) < 1.1); };
+function spin(e) { const p = S.P; if (S.spin || S.over || S.win || S.pad || S.show || p.leap || p.climb) return; S.spin = { e: e || null, to: e ? Math.atan2(e.x - p.x, e.z - p.z) : wrap((p.view ?? p.yaw) + PI), t: 0 }; S.safeT = Math.max(S.safeT || 0, .8); S.auto = false; S.spinN = (S.spinN || 0) + 1; if (e) G.prog.spins = (G.prog.spins || 0) + 1; G.fx('jet'); smoke(p.x, p.y + .3, p.z, 5);
+  if ((S.whipT ?? -9) > S.t - 3 || !p.on) return; let n = 0; for (const o of S.E) if (!o.dead && !o.boss && !o.hide && dist(o, p) < o.k.r + 5 && Math.abs(o.y - p.y) < 3.5) { n++; o.wind = 0; o.cd = Math.max(o.cd, 1.1); if (o.k.big) continue; const a = Math.atan2(o.x - p.x, o.z - p.z); for (let i = 0; i < 4; i++) { o.x += Math.sin(a) * .9; o.z += Math.cos(a) * .9; push(o, o.k.r); } o.freeze = Math.max(o.freeze || 0, .45); burst(o.x, o.y + 1.4, o.z, 8, [1, .85, .4], 6); } if (n) { S.whipT = S.t; G.fx('smash'); S.rings.push({ x: p.x, z: p.z, y: p.y + .4, r: 1, v: 18, max: 6, c: [1, .8, .3] }); } }
+function spinning(dt) { const q = S.spin, p = S.P; if (!q) return false; q.t += dt; if (q.e && !q.e.dead) q.to = Math.atan2(q.e.x - p.x, q.e.z - p.z); const m = 9.5 * dt, a = wrap(q.to - p.yaw), b = wrap(q.to - p.view), st = clamp(a, -m, m); p.yaw = wrap(p.yaw + st); p.view = wrap(p.view + clamp(b, -m, m)); p.turn = clamp(-st / Math.max(dt, .001) / 4, -1, 1);
+  if (q.e && q.e.k) { p.look += (clamp(Math.atan2((q.e.aimY || q.e.y + q.e.k.h * .5) - p.y - 3.5, Math.max(4, dist(q.e, p))), -.3, .9) - p.look) * Math.min(1, dt * 10); S.lookT = S.t; } if ((Math.abs(a) < .05 && Math.abs(b) < .05) || q.t > .8) S.spin = null; return true; }
 /* a short, wild charge. It fills up again in a few seconds, and small baddies in the way go flying */
 const ZIP = 1.5; function charge() { const p = S.P; if (S.zip < 1 || S.over || S.win || S.pad || S.show || p.leap || p.climb) return; S.zip = 0; S.zipT = S.easy ? 1.8 : ZIP; S.zipHit = new Set(); S.zipN = (S.zipN || 0) + 1; G.fx('jet'); G.fx('snarl', .05); smoke(p.x, p.y + .4, p.z, 10); shake(.2); }
 function charging(dt) { const p = S.P; S.zipT = Math.max(0, S.zipT - dt); if (!S.zipT) { S.zip = Math.min(1, S.zip + dt / 5); return; } if (p.on && Math.random() < dt * 40) bit(p.x - Math.sin(p.yaw) * 2 + rnd(-1, 1), p.y + .4, p.z - Math.cos(p.yaw) * 2 + rnd(-1, 1), { vy: 1.5, life: .7, s0: .7, s1: 2, c: [.75, .62, .48], a: .35, add: false });
@@ -394,6 +407,7 @@ function update(dt) {
   p.v += (f * (S.webT > 0 ? .4 : 1) * (S.easy ? 9.5 : 11.5) * (S.zipT > 0 ? 1.95 : 1) * (p.climb ? .25 : p.wet ? .7 : p.fly || !p.on ? 1.12 : 1) - p.v) * Math.min(1, dt * 5); if (!S.stick || t) { p.turn += (t - p.turn) * Math.min(1, dt * 9); if (keys || S.auto) p.yaw = wrap(p.yaw - p.turn * dt * 2.15); } if (p.leap) p.v = 0;
   p.kx = (p.kx || 0) * Math.max(0, 1 - dt * 6); p.kz = (p.kz || 0) * Math.max(0, 1 - dt * 6); p.x += (Math.sin(p.yaw) * p.v + p.kx) * dt; p.z += (Math.cos(p.yaw) * p.v + p.kz) * dt; ride(dt, f); unstick(dt, going);
   const lf = Math.floor(p.ph / PI); p.ph += p.v * dt * .95 + Math.abs(p.turn) * dt * 3; if (Math.floor(p.ph / PI) !== lf && Math.abs(p.v) > 2 && p.on) { G.fx('step'); if (!s.env.indoor) bit(p.x + rnd(-.8, .8), p.y + .2, p.z + rnd(-.8, .8), { vy: .7, life: .8, s0: .4, s1: 1.3, c: [.66, .54, .42], a: .3, add: false }); }
+  holds(); if (S.tapQ && S.t - S.tapQ.t > .7) S.tapQ = null; if (!busy && !S.win && S.tapQ && S.cool <= 0) { const q = S.tapQ; S.tapQ = null; S.shotN = (S.shotN || 0) + 1; fire(q.x, q.y); }
   if (!busy && !S.win && (S.fire || G.keys.act) && S.cool <= 0) { const q = S.fire && S.fire.x !== undefined ? S.fire : null; S.shotN = (S.shotN || 0) + 1; fire(q?.x, q?.y); }
   if (S.cool < -1) { p.aim *= 1 - dt * 3; p.pitch *= 1 - dt * 3; }
   if (!S.pad && !S.show) { for (const e of S.E) if (!e.dead && dist(e, p) < 75) thinkEnemy(e, KS(dt)); }
@@ -431,7 +445,7 @@ function take(i) {
   const p = S.P, P = G.prog; burst(i.x, i.y, i.z, 5, [1, .85, .4], 4, { life: .3, s0: .3 });
   if (i.kind === 'coin') { P.coins = (P.coins || 0) + (i.n || 1); S.pop = 1; G.fx('coin'); if (!S.saveT || S.t - S.saveT > 2) { S.saveT = S.t; G.saveProg(); } }
   else if (i.kind === 'heart') { p.hp = Math.min(p.max, p.hp + 2); G.fx('pick'); toast('❤️'); }
-  else if (i.kind === 'crate') { G.fx('pick'); p.cheer = 2; const n = i.n > 1 ? i.n : 12; burst(i.x, i.y + .5, i.z, 16, [1, .8, .2], 7); for (let k = 0; k < 4; k++) G.fx('coin', k * .07); G.earn(n); toast('💰 +' + n); }
+  else if (i.kind === 'crate') { G.fx('pick'); p.cheer = 2; const n = i.n > 1 ? i.n : 20; burst(i.x, i.y + .5, i.z, 16, [1, .8, .2], 7); for (let k = 0; k < 4; k++) G.fx('coin', k * .07); G.earn(n); toast('💰 +' + n); }
   else if (i.kind === 'tech') X.tech(i);
   else if (i.kind === 'egg') { const c = found(); c.eggs.push(i.id); const n = c.eggs.length; G.fx('pick'); G.fx('coin', .3); p.cheer = 3; G.earn(n === 5 ? 100 : 20); G.saveProg(); burst(i.x, i.y, i.z, 24, [1, .8, .2], 8); toast('🥚 ' + n + ' / 5'); talk(n === 5 ? 'egg_all' : n === 1 ? 'egg' : 'egg_more', 0, true); }
   else if (i.kind === 'relic') { const c = found(), sy = C.symbols.find(s => s[0] === c.code[i.id]), rl = RL()[i.id]; if (!c.relics.includes(i.id)) c.relics.push(i.id); G.saveProg(); G.fx('pick'); G.earn(15); S.fire = S.stick = S.aimS = null; G.keys = {};
@@ -455,9 +469,9 @@ function theEnd(done) { const L = [['🔑 ➜ 🔴', '🛰️ 💤'], ['🦖 �
 /* ---------- the city's traps, clues, gate and secret door ---------- */
 function city(dt) {
   const s = S.sc, p = S.P, c = found();
-  if (S.gateOpen) { S.gateY = Math.min(10, S.gateY + dt * 4); if (p.z < s.gate.z + 1) { S.gone = true; S.fire = S.stick = S.aimS = null; G.saveProg(); return G.stepDone(Math.min(6, S.hits)); } }
+  if (S.gateOpen) { S.gateY = Math.min(10, S.gateY + dt * 4); if (p.z < s.gate.z + 1) { S.gone = true; X.won(S.hits); S.fire = S.stick = S.aimS = null; G.saveProg(); return G.stepDone(Math.min(6, S.hits)); } }
   for (const v of s.vents) { const q = (S.t + v.t) % 5; v.on = q > 2.6; v.pre = q > 1.8; if (v.on && near(v, 50)) { for (let i = 0; i < 2; i++) if (Math.random() < .7) bit(v.x + rnd(-.8, .8), .2, v.z + rnd(-.8, .8), { vy: rnd(5, 9), life: .55, s0: 1, s1: s.th ? 1.8 : .3, c: s.th ? [.75, .8, .8] : [1, .45, .1], a: s.th ? .4 : .7 }); if (dist(v, p) < 2.2 && p.y < 3) ouch(1, v.x, v.z); } if (v.pre && dist(v, p) < 12) talk('vent', 40); }
-  S.fallT = (S.fallT ?? 2) - dt; if (S.fallT <= 0) { S.fallT = S.easy ? 4 : 2.3; const zf = p.y < 2 && s.fallZones.find(z => dist(z, p) < 15); if (zf && !S.over) { const x = p.x + Math.sin(p.yaw) * p.v * .5 + rnd(-1.5, 1.5), z = p.z + Math.cos(p.yaw) * p.v * .5 + rnd(-1.5, 1.5); if (!s.solid(x, z)) { S.rocks.push({ x, z, y: 16, vy: 0, s: 1.7, big: true, wait: S.easy ? 1.4 : .75 }); G.fx('warn'); talk('falling', 30); } } }
+  X.rocks(s.fallZones);
   for (const o of S.obj) { o.hit = Math.max(0, (o.hit || 0) - dt * 4); if (o.id === 'keg') continue; const d = dist(o, p); if (o.id === 'fire') { const k = o.hp / o.max; for (let i = 0; i < 2; i++) if (near(o, 55) && Math.random() < .8) bit(o.x + rnd(-4, 4), .2, o.z + rnd(-1.4, 1.4), { vy: rnd(3, 7) * k, life: .7, s0: 1.5 * k + .3, s1: .3, c: s.th ? th().fire : s.jungle ? [.35, 1, .12] : [1, rnd(.3, .6), .08], a: .7, add: s.th !== 'sewer' }); } if (d < (o.id === 'crane' ? 13 : 14) && p.y < 3 && !(o.id !== 'crane' && c.relics.includes(o.id === 'wall' ? 0 : 1)) && clear2(p, o)) talk('clue_' + o.id, 45); }
   /* climbing, swimming, doors */
   if (S.t > 14) { if (can('climb') && p.y < 2 && s.climbs.some(k => dist(k, p) < 11)) talk('clue_climb', 150); if (can('dive') && p.x > s.lake.x0 - 6 && p.x < s.lake.x1 + 6 && p.z > s.lake.z0 - 6 && p.z < s.lake.z1 + 6) talk('clue_water', 150); if (S.doors.some(d => !d.open && dist(d, p) < 9)) talk('clue_door', 150); }
@@ -465,8 +479,8 @@ function city(dt) {
   skills(); tutor(dt); traps(dt); if (s.space || s.th) spaceTraps(dt);
   if (c.relics.length >= 1 && !c.door && s.prints.some(q => dist(q, p) < 5)) talk('clue_prints', 60);
   const d = dist(s.door, p); if (d > 9) S.shut = false;
-  if (d < 5.2 && p.y < 3 && !S.over) { if (c.door) { S.doorY = Math.min(6, S.doorY + dt * 3); if (d < 3.6 && S.doorY >= 5 && !S.shut) enterVault(); } else if (c.relics.length < 3) talk('door_locked', 25); else if (!S.pad && !S.shut) { S.pad = s.th ? X.brain(s.th) : { seq: [], bad: 0, t: 0 }; S.fire = S.stick = S.aimS = null; p.v = 0; sayNow(S.pad.say || 'door_code'); } }
-  if (S.pad) { S.pad.t += dt; S.pad.bad = Math.max(0, S.pad.bad - dt); if (S.pad.tick) S.pad.tick(dt); if (S.pad.ok && (S.pad.ok -= dt) <= 0) { S.pad = null; c.door = true; G.saveProg(); G.fx('door'); shake(.5); p.cheer = 2; } }
+  if (d < 5.2 && p.y < 3 && !S.over) { if (c.door) { S.doorY = Math.min(6, S.doorY + dt * 3); if (d < 3.6 && S.doorY >= 5 && !S.shut) enterVault(); } else if (c.relics.length < 3) talk('door_locked', 25); else if (!S.pad && !S.shut) { S.pad = X.brain(s.th || 'code'); S.fire = S.stick = S.aimS = null; p.v = 0; sayNow(S.pad.say || 'door_code'); } }
+  if (S.pad) { S.pad.t += dt; S.pad.bad = Math.max(0, S.pad.bad - dt); if (S.pad.tick) S.pad.tick(dt); if (S.pad.ok && (S.pad.ok -= dt) <= 0 && S.pad.lock) { const q = S.pad.lock; q.solved = true; S.pad = null; S.hand = q; useHand(); } else if (S.pad.ok && S.pad.ok <= 0) { S.pad = null; c.door = true; G.saveProg(); G.fx('door'); shake(.5); p.cheer = 2; } }
 }
 /* the jungle's traps: pits hidden under leaves (a bouncy mushroom throws you back out) and sticky webs on the ground */
 function traps(dt) { const s = S.sc, p = S.P;
@@ -481,20 +495,18 @@ function traps(dt) { const s = S.sc, p = S.P;
 function shieldUp() { if (!G.prog.shield || S.shield < 1 || S.guard || S.over) return; S.guard = 6; S.shield = 0; S.webT = 0; G.fx('pick'); G.fx('ice', .2); S.rings.push({ x: S.P.x, z: S.P.z, y: S.P.y + 1, r: 1, v: 12, max: 7, c: [.4, .9, 1] }); }
 /* the hand button: open a door and see what was behind it */
 /* what is behind a door gets a little moment of its own: the camera looks in, and nobody can grab or bite anything until it is over */
-function spill(d) { const x = d.cx - d.nx * 2.4, z = d.cz - d.nz * 2.4, put = (kind, n) => { const a = Math.atan2(d.nx, d.nz) + rnd(-.9, .9), v = rnd(1.5, 4.6); S.items.push({ kind, n, x, z, y: 1.6, vx: Math.sin(a) * v, vz: Math.cos(a) * v, vy: rnd(7, 10), t: 0, fly: true, loot: true }); }; for (let i = 0; i < 16; i++) put('coin', 2); put('crate', 25); put('heart', 1); G.fx('pick'); for (let i = 0; i < 6; i++) G.fx('coin', i * .08); burst(x, 1.8, z, 34, [1, .82, .25], 9, { s0: .7, life: 1 }); }
-function useHand() { const d = S.hand; if (!d || S.over || S.show) return; if (d === S.sc.door) { S.shut = false; return; } S.hand = null; S.fire = S.stick = S.aimS = null; G.keys = {}; S.P.v = 0; S.show = { d, t: 0, T: d.kind === 'loot' ? 3.4 : d.kind === 'friend' ? 2.4 : 1.8 }; d.open = true; S.sc.block.delete(d.key); S.path = null; G.fx('door'); shake(.3); smoke(d.x, 1, d.z, 10);
+function spill(d) { const x = d.cx - d.nx * 2.4, z = d.cz - d.nz * 2.4, put = (kind, n) => { const a = Math.atan2(d.nx, d.nz) + rnd(-.9, .9), v = rnd(1.5, 4.6); S.items.push({ kind, n, x, z, y: 1.6, vx: Math.sin(a) * v, vz: Math.cos(a) * v, vy: rnd(7, 10), t: 0, fly: true, loot: true }); }; for (let i = 0; i < 9; i++) put('coin', 3); put('crate', 30); put('heart', 1); G.fx('pick'); for (let i = 0; i < 6; i++) G.fx('coin', i * .08); burst(x, 1.8, z, 34, [1, .82, .25], 9, { s0: .7, life: 1 }); }
+function useHand() { const d = S.hand; if (!d || S.over || S.show) return; if (d === S.sc.door) { S.shut = false; return; }
+  if (d.kind === 'loot' && !d.solved) { S.shut = true; S.hand = null; S.pad = X.lock(d); letGo(); S.P.v = 0; G.fx('clink'); return sayNow(S.pad.say); } /* treasure is won by thinking */ S.hand = null; S.fire = S.stick = S.aimS = null; G.keys = {}; S.P.v = 0; S.show = { d, t: 0, T: d.kind === 'loot' ? 3.4 : d.kind === 'friend' ? 2.4 : 1.8 }; d.open = true; S.sc.block.delete(d.key); S.path = null; G.fx('door'); shake(.3); smoke(d.x, 1, d.z, 10);
   if (d.kind === 'friend') { const f = S.F.find(f => f.lost); if (f) { f.lost = false; f.love = 0; f.go = { x: d.x + d.nx * 5, z: d.z + d.nz * 5 }; f.wait = 0; } G.earn(20); toast('💙 +20 🪙'); G.fx('friend', .3); talk('door_friend', 0, true); }
   else if (d.kind === 'trap') { for (let i = 0; i < (S.easy ? 1 : 3); i++) { const e = spawn(th() ? th().mob : S.sc.space ? 'bot' : S.sc.jungle ? 'spider' : 'slime', d.cx + (i - 1) * 1.6, d.cz + rnd(-2, 2)); e.awake = true; e.mini = true; } drop('crate', d.cx - d.nx * 2, d.cz); G.fx('splat'); talk('door_trap', 0, true); }
   else talk('door_loot', 0, true); }
 /* the first ride: one thing at a time, with a picture of what to press. Each lesson ends when the child does it (or moves on by themselves) */
-const LESSON = [['tut_move', () => S.moved > 9], ['tut_shoot', () => S.shotN > 2, () => S.sight], ['tut_look', () => S.looked > .5, () => !S.easy], ['tut_fly', () => S.flew > .7, () => can('fly')], ['tut_run', () => S.zipN > 0, () => S.moved > 40]];
+const LESSON = [['tut_move', () => S.moved > 9], ['tut_shoot', () => S.shotN > 2, () => S.sight], ['tut_look', () => S.looked > .5, () => !S.easy], ['tut_fly', () => S.flew > .7, () => can('fly')], ['tut_run', () => S.zipN > 0, () => S.moved > 40], ['tut_spin', () => S.spinN > 0, () => (S.dz || []).some(z => z.near)]];
 function tutor(dt) { const T = G.prog.tut = G.prog.tut || [], p = S.P; S.moved = (S.moved || 0) + Math.abs(p.v) * dt; S.looked = (S.looked || 0) + Math.abs(p.look - (S.lk0 || 0)) * (S.held.look || S.keyLook || (!touch && S.mouse) ? 1 : 0); S.lk0 = p.look; if (S.t < 6 || S.over) return;
-  S.les = null; if (p.wet || p.climb) return; const i = LESSON.findIndex((l, i) => !T.includes(i) && (!l[2] || l[2]())); if (i < 0) return; const l = LESSON[i]; if (l[1]()) { T.push(i); S.lesT = 0; G.fx('pick'); G.saveProg(); S.lesWait = 3; return; } if ((S.lesWait = (S.lesWait || 0) - dt) > 0) return; S.les = l[0]; if (l[0] !== 'tut_run') talk(l[0], 16); S.lesT = (S.lesT || 0) + dt; if (S.lesT > 30) { T.push(i); S.lesT = 0; } }
+  S.les = null; if (p.wet || p.climb) return; const i = LESSON.findIndex((l, i) => !T.includes(i) && (!l[2] || l[2]())); if (i < 0) return; const l = LESSON[i]; if (l[1]()) { T.push(i); S.lesT = 0; G.fx('pick'); G.saveProg(); S.lesWait = 3; return; } if ((S.lesWait = (S.lesWait || 0) - dt) > 0) return; S.les = l[0]; if (l[0] !== 'tut_run') talk(l[0] === 'tut_shoot' && touch && !S.easy && tapAim() ? 'tut_tap' : l[0], 60); S.lesT = (S.lesT || 0) + dt; if (S.lesT > 30) { T.push(i); S.lesT = 0; } }
 const clear2 = (p, o) => { const L = dist(p, o), k = Math.max(0, L - 5.5) / L; return clear(p, { x: p.x + (o.x - p.x) * k, z: p.z + (o.z - p.z) * k }); };
-const TILE = i => ({ x: W / 2 - 230 + (i % 3) * 160, y: 300 + Math.floor(i / 3) * 150, s: 136 });
-function padTap(q) { const P = S.pad, c = found(); if (P.ok || P.bad > .3) return; if (Math.hypot(q.x - (W / 2 + 290), q.y - 96) < 44) { S.pad = null; S.shut = true; return; } if (P.tap) return P.tap(q);
-  C.symbols.forEach((sy, i) => { const t = TILE(i); if (q.x < t.x || q.y < t.y || q.x > t.x + t.s || q.y > t.y + t.s) return; P.t = 0; G.fx('beep'); P.seq.push(sy[0]);
-    if (P.seq[P.seq.length - 1] !== c.code[P.seq.length - 1]) { P.bad = 1; P.seq = []; G.fx('buzz', .1); talk('code_wrong', 0, true); } else if (P.seq.length === 3) { P.ok = 1.2; G.fx('pick'); sayNow('code_right'); } }); }
+function padTap(q) { const P = S.pad, c = found(); if (P.ok || P.bad > .3) return; if (Math.hypot(q.x - (W / 2 + 290), q.y - 96) < 44) { S.pad = null; S.shut = true; return; } P.tap(q); }
 /* ---------- the secret room ---------- */
 const KEEP = ['sc', 'doors', 'E', 'F', 'items', 'obj', 'gateY', 'gateOpen', 'doorY', 'flags', 'wreck'];
 function enterVault() { const lab = S.sc.jungle, keep = {}, blk = new Set(S.sc.block); KEEP.forEach(k => keep[k] = S[k]); S.fx = []; load(th() ? th().room : S.sc.space ? 'hub' : lab ? 'lab' : 'vault'); S.gateOpen = keep.gateOpen; S.flags = null; S.back = { keep, blk }; S.fire = S.stick = S.aimS = null; G.fx('door');
@@ -528,7 +540,7 @@ function extras() { if (wallMesh) return; const { mesh, glow } = R;
   gateMesh2 = mesh(g => { for (const s of [-1, 1]) { g.box('rubble', s * 4.5, 0, 0, 9, 9.6, .8, [.5, .53, .42], 3); for (let i = 0; i < 4; i++) g.tube('rubble', [[s * (1.2 + i * 2.2), 0, .5, .28], [s * (1.4 + i * 2.1), 9.6, .5, .2]], 6, [.4, .3, .18]); } g.ball('plain', 0, 5, .8, 1.1, 1.3, .4, glow([.5, .12, .75]), 14, 6); for (const s of [-1, 1]) { g.ball('plain', s * .4, 5.3, 1.15, .2, .28, .12, glow([1, .2, .1]), 8, 5); for (let i = 0; i < 4; i++) g.tube('plain', [[s * .9, 5.4 - i * .3, .8, .1], [s * 2.1, 6.6 - i * .9, .9, .09], [s * 2.7, 5.4 - i * 1, .9, .05]], 5, glow([.5, .12, .75])); } });
   gateMesh = mesh(g => { for (const s of [-1, 1]) { g.box('metal', s * 4.5, 0, 0, 9, 9.6, .8, [.45, .42, .38], 3); for (let i = 0; i < 4; i++) g.box('metal', s * (1.4 + i * 2.1), 0, .5, .3, 9.6, .3, [.7, .55, .2], 2); } g.at(tr(0, 5, .8), g => { g.ball('plain', 0, 0, 0, 1.5, 1.5, .25, glow([.2, .8, .15]), 14, 6); for (const s of [-1, 1]) g.ball('plain', s * .5, .3, .2, .25, .35, .12, [.02, .05, .02], 8, 5); }); }); }
 function draw() {
-  if (!S) return; extras(); const p = S.P, s = S.sc, fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
+  if (!S) return; if (S.btns !== !!(touch && !S.easy && tapAim())) setButtons(); extras(); const p = S.P, s = S.sc, fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
   /* the camera follows behind like a camera on a spring. Walls never push it about: it moves in a little, and any wall in the way turns see-through (R.cut) */
   const far = S.cam && Math.hypot(p.x - S.cam.x, p.z - S.cam.z) > 7, c = !S.cam || far ? (S.cam = { yaw: far ? S.cam.yaw : p.yaw, d: 9.6, x: p.x, y: p.y, z: p.z, k: p.look, t: S.t }) : S.cam, dc = clamp(S.t - c.t, 0, .1), ez = r => 1 - Math.exp(-r * dc); c.t = S.t;
   c.yaw += wrap((p.view ?? p.yaw) - c.yaw) * ez(24); c.x += (p.x - c.x) * ez(18); c.z += (p.z - c.z) * ez(18); c.y += (p.y - c.y) * ez(p.leap ? 6 : p.climb || p.wet ? 7 : 11); c.fov = (c.fov ?? 1.08) + ((S.zipT > 0 ? 1.27 : 1.08) - (c.fov ?? 1.08)) * ez(6); c.k += (p.look - c.k) * ez(16); const cx = Math.sin(c.yaw), cz = Math.cos(c.yaw);
@@ -646,7 +658,8 @@ let tapeCv = null; function tape() { if (!G.settings.tape) return; if (!tapeCv) 
 /* ---------- hearts, coins, map and buttons ---------- */
 const B = { fire: { x: 886, y: H - 128, r: 100 }, fly: { x: 960, y: H - 296, r: 52 }, dive: { x: 852, y: H - 298, r: 48 }, gun: { x: 724, y: H - 62, r: 54 }, run: { x: 714, y: H - 190, r: 52 }, pow: { x: 746, y: H - 296, r: 48 }, hand: { x: W / 2, y: H - 150, r: 58 }, light: { x: 46, y: 136, r: 30 } }, STK = { x: 150, y: H - 150, r: 118 }, AIMY = H * .4;
 /* the littlest gets fewer and much bigger buttons */
-function setButtons() { const e = S.easy; Object.assign(B.fire, e ? { x: 896, y: H - 124, r: 104 } : { x: 886, y: H - 128, r: 100 }); Object.assign(B.fly, e ? { x: 944, y: H - 296, r: 60 } : { x: 960, y: H - 296, r: 52 }); Object.assign(B.dive, e ? { x: 812, y: H - 290, r: 58 } : { x: 852, y: H - 298, r: 48 }); Object.assign(B.run, e ? { x: 706, y: H - 84, r: 64 } : { x: 714, y: H - 190, r: 52 }); Object.assign(B.pow, e ? { x: 690, y: H - 218, r: 56 } : { x: 746, y: H - 296, r: 48 }); B.hand.r = e ? 72 : 58; Object.assign(STK, e ? { x: 164, y: H - 164, r: 130 } : { x: 150, y: H - 150, r: 118 }); }
+function setButtons() { const e = S.easy, tp = touch && !e && tapAim(); S.btns = !!tp; Object.assign(B.fire, e ? { x: 896, y: H - 124, r: 104 } : { x: 886, y: H - 128, r: 100 }); Object.assign(B.fly, e ? { x: 944, y: H - 296, r: 60 } : { x: 960, y: H - 296, r: 52 }); Object.assign(B.dive, e ? { x: 812, y: H - 290, r: 58 } : { x: 852, y: H - 298, r: 48 }); Object.assign(B.run, e ? { x: 706, y: H - 84, r: 64 } : { x: 714, y: H - 190, r: 52 }); Object.assign(B.pow, e ? { x: 690, y: H - 218, r: 56 } : { x: 746, y: H - 296, r: 48 }); B.hand.r = e ? 72 : 58; Object.assign(STK, e ? { x: 164, y: H - 164, r: 130 } : { x: 150, y: H - 150, r: 118 });
+  if (tp) for (const [k, x, y, r] of [['run', 928, H - 100, 72], ['gun', 794, H - 66, 54], ['pow', 812, H - 192, 50], ['fly', 942, H - 250, 58], ['dive', 836, H - 306, 50]]) Object.assign(B[k], { x, y, r }); } // no gun button to make room for: everything sits under the right thumb
 const guns = () => !S.easy && G.prog.guns.filter(v => v > 0).length > 1, diving = () => S.P.wet && can('dive'); // Remi's guns choose themselves
 /* an iPad always gets the finger controls, even with a keyboard case, trackpad or mouse. Key letters show there only after a key is used. */
 const PAD = G.isIOS; let touch = PAD || ('ontouchstart' in window && matchMedia('(pointer: coarse)').matches), typed = false;
@@ -659,7 +672,7 @@ function hud() {
   if (S.red > 0 || p.hp <= 2) { gr = g.createRadialGradient(W / 2, H / 2, 240, W / 2, H / 2, 640); gr.addColorStop(0, 'rgba(200,0,0,0)'); gr.addColorStop(1, 'rgba(200,10,0,' + Math.max(S.red * .6, p.hp <= 2 && !S.easy ? .25 + .12 * Math.sin(S.t * 6) : 0) + ')'); g.fillStyle = gr; g.fillRect(0, 0, W, H); }
   rr(12, 12, 236, 86, 18, 'rgba(20,14,10,.62)'); { const n = Math.ceil(p.max / 2), w = n < 5 ? 42 + (4 - n) * 4 : 204 / n; for (let i = 0; i < n; i++) { const v = p.hp - i * 2; g.globalAlpha = v > 0 ? 1 : .25; txt(v === 1 ? '💔' : '❤️', 42 + i * w, 38, n < 5 ? 30 : 26, '#fff'); } } g.globalAlpha = 1; S.pop = Math.max(0, (S.pop || 0) - .06); txt('🪙', 40, 75, 24 + S.pop * 5, '#fff'); txt(String(P.coins || 0), 62, 77, 28, '#ffe14d', 'left');
   if (s.big) { if (S.gateOpen) txt('🚪 ⬆️', 196, 75, 24, '#fff'); else { txt('🦖', 160, 75, 24, '#fff'); txt(Math.min(S.kills, S.need) + '/' + S.need, 182, 77, 24, '#fff', 'left'); }
-    const c = found(); if (!c.story) for (let i = 0; i < 3; i++) { const h = c.relics.includes(i); circle(272 + i * 42, 36, 18, h ? '#ffe9b0' : 'rgba(20,14,10,.62)'); txt(h ? RL()[i][1] : '?', 272 + i * 42, 38, h ? 20 : 22, h ? '#000' : '#c9b899'); } }
+    const c = found(); if (!c.story) clues(c); }
   /* names over heads: which gun to use, and hearts on friends */
   for (const e of S.E) { if (e.dead || e.boss || !e.awake) continue; const d = dist(e, p); if (d > 32) continue; const q = R.project(e.x, e.y + e.k.h + .9, e.z); if (!q || q.x < 0 || q.x > W) continue; const k = clamp(14 / q.d, .5, 1.1); if (e.hp < e.max) { rr(q.x - 32 * k, q.y, 64 * k, 9 * k, 4, '#0009'); rr(q.x - 32 * k, q.y, Math.max(3, 64 * k * e.hp / e.max), 9 * k, 4, GUN[need(e)].col); } if (S.easy || e.tip > 0 || (e.k.need && G.ageOf() < 7 && d < 24)) { circle(q.x, q.y - 20 * k, 17 * k, '#1c1410cc'); txt(GUN[need(e)].ic, q.x, q.y - 19 * k, 22 * k, '#fff'); } }
   for (const f of S.F) { const d = dist(f, p); if (d > 34 || f.die) continue; const q = R.project(f.x, 5.1, f.z); if (q) txt(f.love > 0 ? '💧' : '💙', q.x, q.y, clamp(420 / q.d, 14, 34), '#fff'); }
@@ -669,8 +682,8 @@ function hud() {
   if (S.toast) { const k = Math.min(1, S.toast.t * 2, (2.4 - S.toast.t) * 6); g.globalAlpha = clamp(k, 0, 1); g.font = '800 38px ' + G.FONT; const w = g.measureText(S.toast.s).width + 50; rr(W / 2 - w / 2, 150, w, 62, 22, 'rgba(20,14,10,.8)', S.toast.col); txt(S.toast.s, W / 2, 183, 38, S.toast.col); g.globalAlpha = 1; }
   if (touch && !S.pad) { const k = S.stick, x = k ? k.ox : STK.x, y = k ? k.oy : STK.y; circle(x, y, STK.r, 'rgba(255,255,255,.14)'); g.beginPath(); g.arc(x, y, STK.r, 0, 7); g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = 3; g.stroke(); let dx = k ? k.x - k.ox : 0, dy = k ? k.y - k.oy : 0; const L = Math.hypot(dx, dy), m = STK.r * .66; if (L > m) { dx *= m / L; dy *= m / L; } for (let i = 0; i < 4; i++) { const a = i * PI / 2, u = Math.sin(a), v = -Math.cos(a), on = k && L > 12 && (dx * u + dy * v) / L > .6; g.beginPath(); g.moveTo(x + u * STK.r * .93, y + v * STK.r * .93); g.lineTo(x + u * STK.r * .76 - v * STK.r * .13, y + v * STK.r * .76 + u * STK.r * .13); g.lineTo(x + u * STK.r * .76 + v * STK.r * .13, y + v * STK.r * .76 - u * STK.r * .13); g.closePath(); g.fillStyle = on ? '#ffe14d' : 'rgba(255,255,255,.5)'; g.fill(); } circle(x + dx, y + dy, STK.r * .4, k ? 'rgba(255,255,255,.8)' : 'rgba(255,255,255,.6)'); txt('🦕', x + dx, y + dy + 1, STK.r * .4, '#fff'); }
   const btn = (b, ic, on, col, sz) => { circle(b.x, b.y, b.r, on ? col : 'rgba(20,14,10,.62)'); g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.strokeStyle = on ? '#fff' : 'rgba(255,255,255,.45)'; g.lineWidth = on ? 5 : 3; g.stroke(); txt(ic, b.x, b.y + 2, sz, '#fff'); };
-  if (touch && !S.easy) { const b = B.fire, k = S.aimS, on = !!S.fire, m = b.r * .55; let dx = k ? k.x - k.ox : 0, dy = k ? k.y - k.oy : 0; const L = Math.hypot(dx, dy); if (L > m) { dx *= m / L; dy *= m / L; } circle(b.x, b.y, b.r, on ? GUN[S.gun].col + '55' : 'rgba(20,14,10,.4)'); g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.strokeStyle = on ? '#fff' : 'rgba(255,255,255,.5)'; g.lineWidth = on ? 5 : 3; g.stroke(); g.fillStyle = 'rgba(255,255,255,.55)'; for (const q of [-1, 1]) { g.beginPath(); g.moveTo(b.x + q * b.r * .92, b.y); g.lineTo(b.x + q * b.r * .76, b.y - b.r * .12); g.lineTo(b.x + q * b.r * .76, b.y + b.r * .12); g.closePath(); g.fill(); g.beginPath(); g.moveTo(b.x, b.y + q * b.r * .92); g.lineTo(b.x - b.r * .12, b.y + q * b.r * .76); g.lineTo(b.x + b.r * .12, b.y + q * b.r * .76); g.closePath(); g.fill(); } circle(b.x + dx, b.y + dy, b.r * .56, GUN[S.gun].col + (on ? 'ff' : 'bb')); txt('🎯', b.x + dx, b.y + dy + 2, b.r * .74, '#fff'); } // the gun is a stick too: hold it to shoot, push it to aim
-  else btn(B.fire, '🎯', S.fire || G.keys.act, GUN[S.gun].col + 'cc', B.fire.r * .9); const cap = (b, k) => { if (!touch || typed) { circle(b.x + b.r * .75, b.y + b.r * .7, 13, '#fff8ec'); txt(k, b.x + b.r * .75, b.y + b.r * .7 + 1, 16, '#1c1410'); } }, ring = (b, v, col) => { g.beginPath(); g.arc(b.x, b.y, b.r, -PI / 2, -PI / 2 + v * 2 * PI); g.strokeStyle = col; g.lineWidth = 7; g.stroke(); };
+  if (touch && !tapAim()) { const b = B.fire, k = S.aimS, on = !!S.fire, m = b.r * .55; let dx = k ? k.x - k.ox : 0, dy = k ? k.y - k.oy : 0; const L = Math.hypot(dx, dy); if (L > m) { dx *= m / L; dy *= m / L; } circle(b.x, b.y, b.r, on ? GUN[S.gun].col + '55' : 'rgba(20,14,10,.4)'); g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.strokeStyle = on ? '#fff' : 'rgba(255,255,255,.5)'; g.lineWidth = on ? 5 : 3; g.stroke(); g.fillStyle = 'rgba(255,255,255,.55)'; for (const q of [-1, 1]) { g.beginPath(); g.moveTo(b.x + q * b.r * .92, b.y); g.lineTo(b.x + q * b.r * .76, b.y - b.r * .12); g.lineTo(b.x + q * b.r * .76, b.y + b.r * .12); g.closePath(); g.fill(); g.beginPath(); g.moveTo(b.x, b.y + q * b.r * .92); g.lineTo(b.x - b.r * .12, b.y + q * b.r * .76); g.lineTo(b.x + b.r * .12, b.y + q * b.r * .76); g.closePath(); g.fill(); } circle(b.x + dx, b.y + dy, b.r * .56, GUN[S.gun].col + (on ? 'ff' : 'bb')); txt('🎯', b.x + dx, b.y + dy + 2, b.r * .74, '#fff'); } // the gun is a stick too: hold it to shoot, push it to aim
+  else if (S.easy || !touch) btn(B.fire, '🎯', S.fire || G.keys.act, GUN[S.gun].col + 'cc', B.fire.r * .9); const cap = (b, k) => { if (!touch || typed) { circle(b.x + b.r * .75, b.y + b.r * .7, 13, '#fff8ec'); txt(k, b.x + b.r * .75, b.y + b.r * .7 + 1, 16, '#1c1410'); } }, ring = (b, v, col) => { g.beginPath(); g.arc(b.x, b.y, b.r, -PI / 2, -PI / 2 + v * 2 * PI); g.strokeStyle = col; g.lineWidth = 7; g.stroke(); };
   if (can('fly')) btn(B.fly, '🚀', p.fly, p.dry ? '#8a2a1acc' : '#ff8a3acc', 48); if (can('fly')) { if (!S.easy) ring(B.fly, p.fuel, p.dry ? '#ff4a35' : '#7dff5a'); cap(B.fly, 'F'); }
   if (!S.pad) { const z = S.zipT > 0, on = S.zip >= 1; btn(B.run, '💨', on || z, z ? '#ffe14dee' : '#ff8a3acc', B.run.r * .95); if (!on) ring(B.run, z ? S.zipT / (S.easy ? 1.8 : ZIP) : S.zip, z ? '#fff' : '#ffe14d'); cap(B.run, 'Q'); }
   { const k = nextPrize(); if (k && !s.room) { const x = 416, y = 36, v = k.n ? clamp(P.beat / k.n, 0, 1) : 0; circle(x, y, 22, 'rgba(20,14,10,.62)'); g.globalAlpha = .55 + .45 * v; txt(k.ic, x, y + 1, 25, '#fff'); g.globalAlpha = 1; ring({ x, y, r: 22 }, v, '#7dff5a'); txt(k.n ? '🔒' : '👑', x + 17, y + 17, 16, '#fff'); } } // the next skill to earn, filling up
@@ -680,7 +693,7 @@ function hud() {
   if (guns()) { const b = B.gun, i = S.gun, w = S.sight ? need(S.sight) : i; if (w !== i) circle(b.x, b.y, b.r + 10 + 6 * Math.sin(S.t * 9), GUN[w].col + '99'); btn(b, GUN[i].ic, true, GUN[i].col + 'cc', 50); const n = P.guns[i]; if (n > 1) txt('★'.repeat(n - 1), b.x, b.y - 40, 20, '#ffe14d'); // one gun button: tap for the next gun
     if (w !== i) { circle(b.x + 42, b.y - 40, 21, '#1c1410'); txt(GUN[w].ic, b.x + 42, b.y - 39, 27, '#fff'); } else for (let j = 0; j < 3; j++) if (own(j)) circle(b.x - 14 + j * 14, b.y + 38, j === i ? 5 : 3, j === i ? '#fff' : '#ffffff88'); cap(b, '1-3'); }
   { const w = power(); if (w) { const b = B.pow, o = w.c, v = o.v(), on = v >= 1; btn(b, o.ic, on, o.col, 44); if (!on) ring(b, v, '#ffe14d'); cap(b, o.k); for (let j = 0; j < w.more; j++) circle(b.x - 8 + j * 16, b.y - b.r - 9, 5, '#ffe14d'); } }
-  if (s.big) { const n = (found().eggs || []).length; if (n) { rr(258, 62, 84, 32, 12, 'rgba(20,14,10,.62)'); txt('🥚 ' + n + '/5', 300, 79, 20, '#ffe14d'); } }
+  if (s.big) { const n = (found().eggs || []).length; if (n) { rr(258, 68, 84, 32, 12, 'rgba(20,14,10,.62)'); txt('🥚 ' + n + '/5', 300, 85, 20, '#ffe14d'); } }
   if (S.sea) { g.fillStyle = 'rgba(20,150,190,.12)'; g.fillRect(0, 0, W, H); }
   if (S.les && !S.pad) hint();
   circle(W - 36, 34, 24, 'rgba(20,14,10,.62)'); txt('🔊', W - 36, 35, 28, '#fff'); if (S.pad) padDraw(); if (S.map) bigMap();
@@ -688,16 +701,21 @@ function hud() {
 /* a picture of what to do: a hand that slides on glass, or the keys */
 function hint() { const u = S.t % 1.6 / 1.6, e = Math.sin(u * PI), hand = (x, y) => txt('👆', x, y + 30, 62, '#fff'), box = (s, w) => { rr(W / 2 - w / 2, H - 92, w, 66, 20, 'rgba(20,14,10,.78)', '#ffe14d', 3); txt(s, W / 2, H - 57, 32, '#fff'); }, pulse = b => { g.beginPath(); g.arc(b.x, b.y, b.r + 8 + 26 * u, 0, 7); g.strokeStyle = 'rgba(255,225,77,' + (1 - u) + ')'; g.lineWidth = 8; g.stroke(); };
   if (S.les === 'tut_move') { if (touch) { pulse(STK); hand(STK.x, STK.y - 55 * e); } else box('⬆️ ⬇️ ⬅️ ➡️ 🦕', 300); }
-  if (S.les === 'tut_shoot') { pulse(B.fire); if (touch) hand(B.fire.x, B.fire.y - 8 * e); else box('🖱️ click 🎯', 260); }
+  if (S.les === 'tut_spin') { const z = (S.dz || [])[0]; if (z && touch) hand(z.x + 30, z.y + 18 - 8 * e); else if (z) box('X 🔄', 160); }
+  if (S.les === 'tut_shoot') { const t = S.sight, q = touch && !S.easy && tapAim() && t && R.project(t.x, t.aimY || t.y + t.k.h * .5, t.z), b = q ? { x: q.x, y: q.y, r: 44 } : B.fire; pulse(b); if (touch) hand(b.x, b.y - 8 * e); else box('🖱️ click 🎯', 260); }
   if (S.les === 'tut_run') { pulse(B.run); if (touch) hand(B.run.x, B.run.y - 8 * e); else box('Q 💨', 160); }
-  if (S.les === 'tut_look') { if (touch) { const w = Math.sin(u * 2 * PI); pulse(B.fire); hand(B.fire.x + w * 52, B.fire.y); } else box('🖱️ ⬆️ ⬇️ 👀', 260); }
+  if (S.les === 'tut_look') { if (touch) { const w = Math.sin(u * 2 * PI), b = tapAim() ? { x: W * .72, y: H * .5 } : B.fire; if (!tapAim()) pulse(b); hand(b.x + w * 70, b.y); } else box('🖱️ ⬆️ ⬇️ 👀', 260); }
   if (S.les === 'tut_fly') { pulse(B.fly); if (touch) hand(B.fly.x, B.fly.y); else box('F 🚀', 160); } }
-/* a red arrow at the edge of the screen for each baddie that is close but out of sight, so nobody gets a nasty surprise */
-function dangers() { if (S.over || S.win || S.pad || S.show || S.king) return; const p = S.P, L = S.E.filter(e => !e.dead && e.awake && dist(e, p) < 24).sort((a, b) => dist(a, p) - dist(b, p)); let n = 0; for (const e of L) { if (n > 2) break; const q = R.project(e.x, e.y + e.k.h * .5, e.z), a = wrap(Math.atan2(e.x - p.x, e.z - p.z) - S.cam.yaw); if (q && Math.abs(a) < 1.2 && q.x > 40 && q.x < W - 40) continue; n++; const s = Math.sin(-a), back = Math.abs(a) > 2.3, x = back ? W / 2 + s * 330 : s > 0 ? W - 34 : 34, y = back ? H - 26 : 330, d = dist(e, p), k = (d < 11 ? 1.25 : 1) * (1 + .12 * Math.sin(S.t * 9)), r = back ? PI / 2 : s > 0 ? 0 : PI; if (!back && s > 0) { g.globalAlpha = .95; }
-    g.save(); g.translate(x, back ? y : y + n * 6); g.scale(k, k); g.rotate(r); g.beginPath(); g.moveTo(22, 0); g.lineTo(-12, -24); g.lineTo(-4, 0); g.lineTo(-12, 24); g.closePath(); g.lineJoin = 'round'; g.strokeStyle = '#1c1410'; g.lineWidth = 8; g.stroke(); g.fillStyle = e.wind > 0 ? '#fff' : '#ff3a25'; g.fill(); g.restore(); g.globalAlpha = 1; } }
+/* a big red button at the edge for each side a baddie is hiding on (left, right, behind), with its picture. Tap it and Blaze whips round to face it.
+   Always the same three places, so a thumb learns them. S.dz is what can be tapped right now */
+function dangers() { S.dz = []; if (S.over || S.win || S.pad || S.show || S.spin) return; const p = S.P, y = Math.max(228, Math.min(H * .42, H - 400)), at = { l: { x: 60, y }, r: { x: W - 58, y: Math.max(216, Math.min(H * .42, H - 400)) }, b: { x: W / 2 - 10, y: H - 62 } };
+  for (const e of S.E.filter(unseen).sort((a, b) => dist(a, p) - dist(b, p))) { const q = R.project(e.x, e.y + e.k.h * .5, e.z), a = wrap(Math.atan2(e.x - p.x, e.z - p.z) - (p.view ?? p.yaw)); if (q && Math.abs(a) < 1.2 && q.x > 40 && q.x < W - 40) continue; const k = Math.abs(a) > 2.1 ? 'b' : a > 0 ? 'l' : 'r'; if (S.dz.some(z => z.k === k)) continue; S.dz.push({ k, e, ...at[k], r: 42, near: dist(e, p) < 15 }); }
+  for (const z of S.dz) { const hot = z.e.wind > 0, u = (z.near ? 1.12 : .86) * (1 + (z.near ? .09 : .04) * Math.sin(S.t * (z.near ? 11 : 6))), r = z.r * u; circle(z.x, z.y, r + 5, '#1c1410'); circle(z.x, z.y, r, hot ? '#fff' : z.near ? '#ff3a25' : '#c4402fcc'); txt(z.e.boss ? '👑' : PIC[z.e.type] || '🦖', z.x, z.y + 3, 42 * u, '#fff');
+    /* the arrow round the edge shows which way he will turn */
+    g.save(); g.translate(z.x, z.y); if (z.k === 'l') g.scale(-1, 1); g.strokeStyle = hot ? '#ff3a25' : '#ffe14d'; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.arc(0, 0, r + 1, -2.5, -.35); g.stroke(); g.fillStyle = g.strokeStyle; g.translate(Math.cos(-.35) * (r + 1), Math.sin(-.35) * (r + 1)); g.rotate(1.3); g.beginPath(); g.moveTo(15, 0); g.lineTo(-4, -13); g.lineTo(-4, 13); g.closePath(); g.fill(); g.restore(); g.lineCap = 'butt'; } }
 /* streaks at the edges while Blaze charges */
 function speed() { const k = Math.min(1, S.zipT * 3); g.strokeStyle = 'rgba(255,255,255,' + .5 * k + ')'; g.lineCap = 'round'; for (let i = 0; i < 22; i++) { const a = i / 22 * 6.283 + Math.floor(S.t * 20) * 1.7, r0 = 400 + (i * 97 + Math.floor(S.t * 20) * 53) % 90, r1 = r0 + 90 + (i % 5) * 30; g.lineWidth = 2 + i % 3; g.beginPath(); g.moveTo(W / 2 + Math.cos(a) * r0, H * .48 + Math.sin(a) * r0 * .75); g.lineTo(W / 2 + Math.cos(a) * r1, H * .48 + Math.sin(a) * r1 * .75); g.stroke(); } g.lineCap = 'butt'; }
-function aimSpot() { if (touch && !S.over && !S.win && !S.pad) { g.globalAlpha = .75; circle(W / 2, AIMY, 3.5, '#fff'); g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.beginPath(); for (const a of [0, 1, 2, 3]) { const c = Math.cos(a * PI / 2), s = Math.sin(a * PI / 2); g.moveTo(W / 2 + c * 11, AIMY + s * 11); g.lineTo(W / 2 + c * 20, AIMY + s * 20); } g.stroke(); g.globalAlpha = 1; } if (S.over || S.win || S.pad) return; const m = !touch && S.mouse, t = m ? target(m.x, m.y) : target(); S.sight = t; if (m) { g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(m.x, m.y, 15, 0, 7); g.moveTo(m.x - 23, m.y); g.lineTo(m.x + 23, m.y); g.moveTo(m.x, m.y - 23); g.lineTo(m.x, m.y + 23); g.stroke(); }
+function aimSpot() { if (touch && !tapAim() && !S.over && !S.win && !S.pad) { g.globalAlpha = .75; circle(W / 2, AIMY, 3.5, '#fff'); g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.beginPath(); for (const a of [0, 1, 2, 3]) { const c = Math.cos(a * PI / 2), s = Math.sin(a * PI / 2); g.moveTo(W / 2 + c * 11, AIMY + s * 11); g.lineTo(W / 2 + c * 20, AIMY + s * 20); } g.stroke(); g.globalAlpha = 1; } if (S.over || S.win || S.pad) return; const m = !touch && S.mouse, h = S.fire && S.fire.tap ? S.fire : null, t = m ? target(m.x, m.y) : (h && target(h.x, h.y)) || target(); S.sight = t; if (m) { g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(m.x, m.y, 15, 0, 7); g.moveTo(m.x - 23, m.y); g.lineTo(m.x + 23, m.y); g.moveTo(m.x, m.y - 23); g.lineTo(m.x, m.y + 23); g.stroke(); }
   if (!t) return; const q = R.project(t.x, t.aimY || t.y + t.k.h * .5, t.z); if (!q) return; const r = clamp(300 / q.d * (t.r || t.k.r), 18, 120), a = S.t * 2; g.strokeStyle = t.id ? '#ffd34d' : '#ff4a35'; g.lineWidth = 5; for (let i = 0; i < 4; i++) { g.beginPath(); g.arc(q.x, q.y, r, a + i * PI / 2, a + i * PI / 2 + .8); g.stroke(); } }
 /* where to go: the nearest baddie, then the open gate */
 function goal() { const p = S.P, s = S.sc; if (s.room) return found().story ? s.marks.X[0] : s.term; if (s.arena) return S.king && !S.king.gone ? S.king : null; if (S.gateOpen) return { x: 0, z: s.gate.z }; let b = null, v = 1e9; for (const e of S.E) if (!e.dead) { const d = dist(e, p); if (d < v) { v = d; b = e; } } return b; }
@@ -742,11 +760,10 @@ function bigMap() { const s = S.sc, p = S.P, c = found(), Z = Math.min(H - 110, 
 /* on a phone the panel shrinks so that all of it fits */
 const PK = Math.min(1, (H - 8) / 640), unPad = q => ({ x: W / 2 + (q.x - W / 2) / PK, y: q.y / PK });
 function padDraw() { g.fillStyle = 'rgba(6,10,14,.78)'; g.fillRect(0, 0, W, H); g.save(); g.translate(W / 2, 0); g.scale(PK, PK); g.translate(-W / 2, 0); padBody(); g.restore(); }
-function padBody() { const P = S.pad, c = found(); rr(W / 2 - 330, 50, 660, 580, 34, '#24333d', P.bad > 0 ? '#ff4a35' : P.ok ? '#7dff5a' : '#6fd6ff', 7); circle(W / 2 + 290, 96, 26, '#0006'); txt('✖', W / 2 + 290, 98, 28, '#fff'); if (P.draw) return P.draw();
-  /* the relics, in the order they were found: the dots say which picture goes first */
-  c.relics.forEach((id, i) => { const x = W / 2 - 200 + i * 170; txt(RL()[id][1], x, 98, 46, '#fff'); for (let d = 0; d <= id; d++) circle(x + 42 + d * 15, 98, 5.5, '#fff'); });
-  for (let i = 0; i < 3; i++) { const x = W / 2 - 150 + i * 105, sy = P.ok ? c.code[i] : P.seq[i]; rr(x, 156, 90, 90, 18, '#0d151a', '#6fd6ff88'); if (sy) txt(C.symbols.find(q => q[0] === sy)[1], x + 45, 204, 58, '#fff'); else for (let d = 0; d <= i; d++) circle(x + 45 + (d - i / 2) * 16, 232, 4, '#6fd6ff'); }
-  const hint = S.easy || P.t > 25 ? c.code[P.seq.length] : null; C.symbols.forEach((sy, i) => { const t = TILE(i), h = hint === sy[0] && !P.ok; rr(t.x, t.y, t.s, t.s, 24, h ? '#3f6a7d' : '#32464f', h && Math.sin(P.t * 7) > 0 ? '#ffe14d' : '#0006', h ? 7 : 4); txt(sy[1], t.x + t.s / 2, t.y + t.s / 2 + 4, 80, '#fff'); }); }
+function padBody() { const P = S.pad, c = found(); rr(W / 2 - 330, 50, 660, 580, 34, '#24333d', P.bad > 0 ? '#ff4a35' : P.ok ? '#7dff5a' : '#6fd6ff', 7); circle(W / 2 + 290, 96, 26, '#0006'); txt('✖', W / 2 + 290, 98, 28, '#fff'); P.draw(); X.helpHand(P); }
+/* the three pictures of the code, kept at the top of the screen from the moment they are found */
+function clues(c) { const codes = !th(); for (let i = 0; i < 3; i++) { const h = c.relics.includes(i), x = 272 + i * 42; circle(x, 36, 18, h ? '#ffe9b0' : 'rgba(20,14,10,.62)'); txt(h ? codes ? C.symbols.find(q => q[0] === c.code[i])[1] : RL()[i][1] : '?', x, 38, h ? 20 : 22, h ? '#000' : '#c9b899'); if (h && codes) for (let d = 0; d <= i; d++) circle(x + (d - i / 2) * 8, 59, 3, '#fff'); } }
+
 
 /* ---------- fingers, mouse and keys (several fingers at once) ---------- */
 const live = () => S && G.mode === G.modes.world && !G.overlayOpen() && !S.gone, fingers = new Map();
@@ -754,28 +771,30 @@ const inB = (q, b, m = 10) => Math.hypot(q.x - b.x, q.y - b.y) < b.r + m;
 function tapFinder() { if (S.easy || S.sc.room) { S.auto = !S.auto && !!goal(); if (S.auto) { route(); G.fx('friend'); S.P.cheer = 1; } } else if (S.sc.big) { S.fire = S.stick = S.aimS = null; S.held = {}; G.keys = {}; S.map = true; G.fx('pick'); } else { S.lost = 12; } }
 function setGun(i) { if (!own(i)) { if (S.t - (S.lockT ?? -9) > 2) { const k = GIFT.find(k => k.gun === i); S.lockT = S.t; G.fx('clink'); toast('🔒 ' + GUN[i].ic + '  🦖 ' + (G.prog.beat || 0) + '/' + k.n[S.easy ? 0 : 1]); } return; } if (S.gun !== i) { S.gun = i; G.fx('clink'); } }
 const swapGun = () => { for (let i = 1; i < 3; i++) if (own((S.gun + i) % 3)) return setGun((S.gun + i) % 3); };
-G.cv.addEventListener('pointerdown', e => { if (!live()) return; const q = G.canvasXY(e); touch = PAD || e.pointerType !== 'mouse'; if (touch) typed = false; if (S.map) { S.map = false; G.fx('clink'); return; } if (q.x > W - 66 && q.y < 64) return; if (!S.pad && !S.over && !S.win && Math.hypot(q.x - NAV().x, q.y - NAV().y) < NAV().r + 12) return tapFinder(); if (S.pad) return padTap(unPad(q));
+G.cv.addEventListener('pointerdown', e => { if (!live()) return; const q = G.canvasXY(e); touch = PAD || e.pointerType !== 'mouse'; if (touch) typed = false; if (S.map) { S.map = false; G.fx('clink'); return; } if (q.x > W - 66 && q.y < 64) return; if (!S.pad && !S.show) { const z = (S.dz || []).find(z => Math.hypot(q.x - z.x, q.y - z.y) < z.r + 14); if (z) return spin(z.e); } if (!S.pad && !S.over && !S.win && Math.hypot(q.x - NAV().x, q.y - NAV().y) < NAV().r + 12) return tapFinder(); if (S.pad) return padTap(unPad(q));
   if (S.show) return; if (guns() && inB(q, B.gun, 6)) return swapGun(); if (inB(q, B.run, 8)) return charge(); if (inB(q, B.pow, 6)) { const w = power(); if (w) return w.c.go(); }
   if (S.hand && inB(q, B.hand, 14)) return useHand(); if (S.night > .3 && G.prog.torch > 0 && !S.easy && inB(q, B.light, 10)) return swapLight();
   const F = { k: '', x: q.x, y: q.y, x0: q.x, y0: q.y, t: S.t, far: 0 }; fingers.set(e.pointerId, F);
   if (diving() && inB(q, B.dive)) { F.k = 'dive'; S.held.dive = true; } else if (can('fly') && inB(q, B.fly)) { F.k = 'fly'; S.held.fly = true; }
-  else if (inB(q, B.fire, 18)) { F.k = 'fire'; S.fire = { id: e.pointerId }; if (touch && !S.easy) S.aimS = { id: e.pointerId, ox: q.x, oy: q.y, x: q.x, y: q.y }; }
-  else if (touch && q.x < W * .45 && !S.stick) { F.k = 'stick'; const x = Math.max(q.x, 70), y = Math.min(q.y, H - 70); S.stick = { id: e.pointerId, ox: x, oy: y, x: q.x, y: q.y }; }
+  else if ((S.easy || !touch || !tapAim()) && inB(q, B.fire, 18)) { F.k = 'fire'; S.fire = { id: e.pointerId }; if (touch && !tapAim()) S.aimS = { id: e.pointerId, ox: q.x, oy: q.y, x: q.x, y: q.y }; }
+  else if (touch && q.x < W * .45 && !S.stick && (!tapAim() || q.y > H * .42)) { F.k = 'stick'; const x = Math.max(q.x, 70), y = Math.min(q.y, H - 70); S.stick = { id: e.pointerId, ox: x, oy: y, x: q.x, y: q.y }; }
   else if (touch) F.k = 'look'; else { F.k = 'aim'; S.fire = { id: e.pointerId, x: q.x, y: q.y }; } });
+/* tap players: a finger that rests on the screen keeps shooting at that spot, and can be slid onto the next baddie */
+function holds() { if (!touch || !tapAim() || S.pad || S.over || S.show) return; for (const [id, F] of fingers) if (F.k === 'look' && !F.aim && F.far < 14 && S.t - F.t > .13 && !S.fire) { F.aim = true; S.fire = { id, x: F.x, y: F.y, tap: true }; } }
 /* sliding a finger on the empty right side looks around too. It also works while holding the rocket, so one thumb can do both */
 function drag(F, q) { const dx = q.x - F.x, dy = q.y - F.y; F.x = q.x; F.y = q.y; F.far = Math.max(F.far, Math.hypot(q.x - F.x0, q.y - F.y0)); if (F.far < 14) return; const p = S.P; p.view = wrap((p.view ?? p.yaw) - dx * .0052); p.look = clamp(p.look - dy * .0042, -.55, 1.05); S.lookT = S.aimT = S.t; S.held.look = true; }
 /* a stick's middle follows the thumb when it slides too far, so a thumb never runs out of stick */
 function follow(k, q, m) { k.x = q.x; k.y = q.y; const dx = k.x - k.ox, dy = k.y - k.oy, L = Math.hypot(dx, dy); if (L > m) { k.ox = k.x - dx / L * m; k.oy = k.y - dy / L * m; } }
-G.cv.addEventListener('pointermove', e => { if (!S) return; const q = G.canvasXY(e), F = fingers.get(e.pointerId), k = F && F.k; if (e.pointerType === 'mouse' && !PAD) { S.mouse = q; touch = false; } if (touch && F && live() && (k === 'look' || k === 'fly')) drag(F, q); if (k === 'fire' && S.aimS && S.aimS.id === e.pointerId) follow(S.aimS, q, 84); if (k === 'stick' && S.stick) { S.stick.far = Math.max(S.stick.far || 0, Math.hypot(q.x - F.x0, q.y - F.y0)); follow(S.stick, q, STK.r * .85); } if (k === 'aim' && S.fire) { S.fire.x = q.x; S.fire.y = q.y; } });
+G.cv.addEventListener('pointermove', e => { if (!S) return; const q = G.canvasXY(e), F = fingers.get(e.pointerId), k = F && F.k; if (e.pointerType === 'mouse' && !PAD) { S.mouse = q; touch = false; } if (touch && F && !F.aim && live() && (k === 'look' || k === 'fly')) drag(F, q); if (F && F.aim && S.fire && S.fire.id === e.pointerId) { S.fire.x = q.x; S.fire.y = q.y; } if (k === 'fire' && S.aimS && S.aimS.id === e.pointerId) follow(S.aimS, q, 84); if (k === 'stick' && S.stick) { S.stick.far = Math.max(S.stick.far || 0, Math.hypot(q.x - F.x0, q.y - F.y0)); follow(S.stick, q, STK.r * .85); } if (k === 'aim' && S.fire) { S.fire.x = q.x; S.fire.y = q.y; } });
 for (const ev of ['pointerup', 'pointercancel']) G.cv.addEventListener(ev, e => { const F = fingers.get(e.pointerId); fingers.delete(e.pointerId); if (!S) return; if (F && (F.k === 'fly' || F.k === 'dive')) S.held[F.k] = false; if (F && F.k !== 'stick') S.held.look = false;
   if (F && F.k === 'stick') F.far = Math.max(F.far, S.stick ? S.stick.far || 0 : 0);
-  if (F && S.easy && (F.k === 'look' || F.k === 'stick') && F.far < 14 && S.t - F.t < .4 && ev === 'pointerup' && live() && !S.pad && !S.over && S.cool <= 0) { S.shotN = (S.shotN || 0) + 1; fire(F.x, F.y); } // the littlest can also just tap a baddie
+  if (F && tapAim() && !F.aim && (F.k === 'look' || F.k === 'stick') && F.far < 14 && S.t - F.t < .4 && ev === 'pointerup' && live() && !S.pad && !S.over) S.tapQ = { x: F.x0, y: F.y0, t: S.t }; // a quick tap: one shot, right there
   if (S.aimS && S.aimS.id === e.pointerId) S.aimS = null; if (S.stick && S.stick.id === e.pointerId) S.stick = null; if (S.fire && S.fire.id === e.pointerId) S.fire = null; });
-addEventListener('keydown', e => { if (!live() || S.pad) return; typed = true; if ('123'.includes(e.key)) setGun(+e.key - 1); const k = e.key.toLowerCase(); if (k === 'r') roar(); if (k === 'g') shieldUp(); if (k === 't') callHerd(); if (k === 'y') X.slow(); if (k === 'u') X.saucer(); if (k === 'n') X.nova(); if (k === 'e') useHand(); if (k === 'q') charge(); if (k === 'l') swapLight(); if (k === 'm') { if (S.map) S.map = false; else tapFinder(); } if (k === 'f' || k === 'shift') S.keyFly = true; if (k === 'c') S.keyDive = true; if (k === 'i') S.keyLook = 1; if (k === 'k') S.keyLook = -1; });
+addEventListener('keydown', e => { if (!live() || S.pad) return; typed = true; if ('123'.includes(e.key)) setGun(+e.key - 1); const k = e.key.toLowerCase(); if (k === 'r') roar(); if (k === 'g') shieldUp(); if (k === 't') callHerd(); if (k === 'y') X.slow(); if (k === 'u') X.saucer(); if (k === 'n') X.nova(); if (k === 'e') useHand(); if (k === 'q') charge(); if (k === 'x') spin(lurker()); if (k === 'l') swapLight(); if (k === 'm') { if (S.map) S.map = false; else tapFinder(); } if (k === 'f' || k === 'shift') S.keyFly = true; if (k === 'c') S.keyDive = true; if (k === 'i') S.keyLook = 1; if (k === 'k') S.keyLook = -1; });
 addEventListener('keyup', e => { if (!S) return; const k = e.key.toLowerCase(); if (k === 'f' || k === 'shift') S.keyFly = false; if (k === 'c') S.keyDive = false; if (k === 'i' || k === 'k') S.keyLook = 0; });
-function letGo() { G.keys = {}; fingers.clear(); if (S) { S.fire = S.stick = S.aimS = null; S.held = {}; S.keyFly = S.keyDive = false; S.keyLook = 0; } }
+function letGo() { G.keys = {}; fingers.clear(); if (S) { S.tapQ = S.spin = null; S.fire = S.stick = S.aimS = null; S.held = {}; S.keyFly = S.keyDive = false; S.keyLook = 0; } }
 addEventListener('blur', letGo); document.addEventListener('visibilitychange', letGo); G.$('pauseBtn').addEventListener('click', letGo); G.worldHand = () => useHand();
-G.worldRun = () => charge(); G.worldTouch = v => { touch = v; }; G.worldPrize = () => nextPrize(); G.GUNS = GUN; G.worldRoar = roar; G.worldShield = shieldUp; G.worldHerd = callHerd; G.worldB = B; G.worldPower = power; G.worldNav = NAV; G.worldRoute = route; G.worldHitFriend = hitFriend; G.worldGun = setGun; G.worldPad = padTap; G.worldTile = TILE;
+G.worldRun = () => charge(); G.worldSpin = e => spin(e || lurker()); G.worldLurker = () => lurker(); G.worldTouch = v => { touch = v; }; G.worldPrize = () => nextPrize(); G.GUNS = GUN; G.worldRoar = roar; G.worldShield = shieldUp; G.worldHerd = callHerd; G.worldB = B; G.worldPower = power; G.worldNav = NAV; G.worldRoute = route; G.worldHitFriend = hitFriend; G.worldGun = setGun; G.worldPad = padTap;
 
 G.K = { GUN, KIND, B, POWER, talk, toast, say, sayNow, spawn, hurt, hurtKing, ouch, kill, drop, bit, burst, smoke, shake, near, dist, wrap, sees, clear, clear2, push, ground, flow, toward, turnTo, level, webShot, found, everyone, saveAll, letGo, giveTorch, ready, at, need, own, can, inB, ice: () => ICE(), J: () => J, Q: () => Q }; // for modes/beyond.js
 G.modes.world = { music: 'none', ownSpace: true, keepTalk: true, captionTop: 118, start, update, draw, press() {}, release() {},
