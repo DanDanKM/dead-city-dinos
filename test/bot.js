@@ -26,7 +26,7 @@ function think(S, o) {
   if (foe) { const w = Math.atan2(foe.y + foe.k.h * .55 - p.y - 3.5, Math.max(4, Math.hypot(foe.x - p.x, foe.z - p.z))); p.look += (Math.max(-.4, Math.min(1, w)) - p.look) * .2; S.lookT = S.t; } // looks up at the flying ones
   if (S.bfoe && S.bfoe.dead) S.bfoe = null; if (!S.bfoe && foe && Math.hypot(foe.x - p.x, foe.z - p.z) < 24) S.bfoe = foe; if (S.bfoe) { const foe = S.bfoe; // sticks with one baddie
     go(S, foe.x, foe.z, 11); return; }
-  const c = G.prog[S.world]; if (o.secrets && !c.story) { const ob = S.obj.find(o => o.id !== 'keg' && (G.prog.guns || [1])[o.need] > 0), rl = S.items.find(i => i.kind === 'relic' && !S.obj.some(x => (x.id === 'wall' && i.id === 0) || (x.id === 'fire' && i.id === 1)));
+  const c = G.prog[S.world]; if (o.secrets && !c.story) { const ob = S.obj.find(o => !o.sec && o.id !== 'keg' && (G.prog.guns || [1])[o.need] > 0), rl = S.items.find(i => i.kind === 'relic' && !S.obj.some(x => (x.id === 'wall' && i.id === 0) || (x.id === 'fire' && i.id === 1)));
     if (rl) return go(S, rl.x, rl.z, 0);
     if (ob) { const t = ob.id === 'crane' ? [ob.x, ob.z + 9] : [ob.x, ob.z + 10]; if (go(S, ob.x, ob.z, S.sight !== ob ? 4 : ob.id === 'crane' ? 12 : 10) < 13) { S.sight === ob || 0; } return; }
     if (c.relics.length > 2) return go(S, S.sc.door.x + 2, S.sc.door.z, .5); }
@@ -84,9 +84,9 @@ G.moves = (who = 'Felix', level = 0) => {
   put(3, 13, 0); go(2.2, { up: true }); test('bridge', low > 5.5, 'lowest ' + r1(low) + ' ended z ' + r1((p.z / cell + s.rows / 2)));
   put(12, 9.6, -Math.PI / 2); go(1.6, { up: true }); test('hill', top > 2, r1(top));
   put(13, 4, Math.PI / 2); go(3, { up: true }); test('float', p.wet && p.y > -3, r1(p.y)); put(15.5, 4, Math.PI / 2); go(4, { dive: true }); test('dive', p.y < -8.5, r1(p.y)); go(4); test('float up', p.y > -2.6, r1(p.y)); go(5, { up: true }, () => p.on && p.y === 0); test('climb out', p.y === 0, r1(p.y) + ' at col ' + r1(p.x / cell + s.cols / 2)); }
-  S.E = []; S.over = 0; p.hop = null; const OP = [[9.5, 14], [9.5, 14], [11, 13], [9.5, 9], [9.5, 14], [9.5, 6]][level]; put(...OP, 0); go(2, { fly: true }); const h = p.y; test('fly', h > 8, r1(h)); if (s.top) { go(8, { fly: true }); test('stays under the roof', top < s.top + 1, r1(top)); } go(4); test('soft landing', p.y <= .1, r1(p.y)); go(9, { fly: true }); test('fuel', who === 'Remi' ? top > Math.min(20, (s.top || 99) - 3) : p.fuel < .5, 'top ' + r1(top));
+  S.E = []; S.over = 0; p.hop = null; const OP = [[9.5, 14], [9.5, 14], [11, 13], [9.5, 9], [9.5, 14], [9.5, 6]][level]; put(...OP, 0); go(2, { fly: true }); const h = p.y; test('fly', h > 8, r1(h)); if (s.top) { go(8, { fly: true }); test('stays under the roof', top < s.top + 1, r1(top)); } go(4); test('soft landing', p.y <= .1, r1(p.y)); p.fuel = 1; go(9, { fly: true }); test('fuel', who === 'Remi' ? top > Math.min(20, (s.top || 99) - 3) : p.fuel < .5, 'top ' + r1(top));
   put(...OP, 0); go(1.5, { look: 1 }); test('look up', p.look > .9, r1(p.look)); go(2, { look: -1 }); test('look down', p.look < -.4, r1(p.look));
-  for (const d of S.doors) { const q = s.cr(d.x + d.nx * 3, d.z + d.nz * 3); put(q.c, q.r, Math.atan2(-d.nx, -d.nz)); go(.3); const seen = S.hand === d; G.worldHand(); go(3.6); go(2, { up: true }); test('door ' + d.kind, seen && d.open && Math.hypot(p.x - d.cx, p.z - d.cz) < 4.5, seen + ''); S.E = []; }
+  for (const d of S.doors) { const q = s.cr(d.x + d.nx * 3, d.z + d.nz * 3); put(q.c, q.r, Math.atan2(-d.nx, -d.nz)); go(.3); const seen = S.hand === d; G.worldHand(); for (let n = 0; n < 900 && S.pad && !S.pad.ok; n++) { go(1 / 30); if (S.pad && S.pad.solve && n % 6 === 0) { const q = S.pad.solve(); if (q) G.worldPad(q); } } go(2); if (S.hand === d) G.worldHand(); go(3.6); go(2, { up: true }); test('door ' + d.kind, seen && d.open && Math.hypot(p.x - d.cx, p.z - d.cz) < 4.5, seen + ''); S.E = []; }
   test('eggs', s.eggs.length === 5, s.eggs.map(q => r1(s.floor(q.x, q.z))).join()); test('errors', !errors.length, errors.join('|').slice(0, 500)); G.keys = {}; S.keyFly = S.keyDive = false; return out;
 };
 G.unasked = () => Object.keys(LINES).filter(k => !asked.has(k));

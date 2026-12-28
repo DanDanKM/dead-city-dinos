@@ -350,15 +350,17 @@ const blank = () => ({ unlocked: 0, stars: {}, stickers: {}, skill: {}, coins: 0
 G.blank = blank;
 G.loadProg = n => { try { const p = Object.assign(blank(), JSON.parse(localStorage.getItem(KEY + '-' + n)) || {}), L = CONTENT.levels; while (p.unlocked < L.length - 1 && p.stars[L[p.unlocked].id]) p.unlocked++; return p; } catch (e) { return blank(); } }; // beat the last world before a new one was added? Then the new one is open
 G.saveProg = () => { try { localStorage.setItem(KEY + '-' + G.player, JSON.stringify(G.prog)); } catch (e) {} };
-G.settings = (() => { const d = { limit: 20, music: true, musicVol: 1, quiet: false }; try { return Object.assign(d, JSON.parse(localStorage.getItem(KEY + '-settings')) || {}); } catch (e) { return d; } })();
+G.settings = (() => { const d = { limit: 30, music: true, musicVol: 1, quiet: false, v: 14 }; try { const o = JSON.parse(localStorage.getItem(KEY + '-settings')) || {}; if (!o.v && o.limit === 20) delete o.limit; delete o.v; return Object.assign(d, o); } catch (e) { return d; } })();
 G.saveSettings = () => { try { localStorage.setItem(KEY + '-settings', JSON.stringify(G.settings)); } catch (e) {} };
-/* play-time: a gentle stop after the grown-ups' limit; resets after a 30-minute gap */
+/* play-time: a gentle stop after the grown-ups' limit (30 minutes unless they change it). One clock for the whole device, whoever plays. A 30-minute rest starts it afresh. */
+const REST = 30 * 60e3, saveClock = () => { try { localStorage.setItem(KEY + '-clock', JSON.stringify(G.clock)); } catch (e) {} }, rested = () => { if (Date.now() - G.clock.last > REST) { G.clock = { sec: 0, last: Date.now() }; saveClock(); } };
 G.clock = (() => { try { const c = JSON.parse(localStorage.getItem(KEY + '-clock')) || {}; if (!c.last || Date.now() - c.last > 30 * 60e3) return { sec: 0, last: Date.now() }; return c; } catch (e) { return { sec: 0, last: Date.now() }; } })();
-G.tick = dt => { G.clock.sec += dt; G.clock.last = Date.now(); if (Math.random() < dt) { try { localStorage.setItem(KEY + '-clock', JSON.stringify(G.clock)); } catch (e) {} } };
-G.timeUp = () => G.settings.limit > 0 && G.clock.sec >= G.settings.limit * 60;
+G.tick = dt => { rested(); G.clock.sec += dt; G.clock.last = Date.now(); if (Math.random() < dt) saveClock(); };
+G.timeLeft = () => { rested(); return G.settings.limit > 0 ? G.settings.limit * 60 - G.clock.sec : Infinity; }; // seconds
+G.timeUp = () => G.timeLeft() <= 0;
 /* the easy level: a kid marked easy (the littlest), or a friend aged 4. Modes branch on this: fewer, bigger targets, slower, no fail states, no reading. */
 G.isEasy = () => { if (G.player === 'Guest') return (G.prog && G.prog.age || 6) <= 4; const k = G.kid(G.player); return !!(k && k.easy); };
-G.ageOf = () => G.player === 'Guest' ? (G.prog && G.prog.age || 6) : (G.kid(G.player) || {}).age || 5;
+G.ageOf = () => G.player === 'Guest' ? (G.prog && G.prog.age || 6) : ((G.kid(G.player) || {}).easy ? 3 : 5);
 G.nameKey = p => p + '_' + G.player.toLowerCase(); // great_<kid>, hi_<kid> ... Build-Lines makes one per kid + guest
 G.earn = n => { if (!G.prog || n <= 0) return; G.prog.coins = (G.prog.coins || 0) + n; G.saveProg(); G.coinPop = { n, t: 1.6 }; };
 /* smart practice: remember what each child gets right and wrong, and bring the tricky ones back more often */
@@ -546,7 +548,7 @@ $('lockGo').onclick = () => {
   $('lockBox').classList.add('hidden'); $('setBox').classList.remove('hidden');
   $('setLimit').value = String(G.settings.limit); $('setMusic').checked = !!G.settings.music; $('setAim').value = G.settings.aim || 'auto';
   $('setFriend').checked = document.documentElement.classList.contains('friend');
-  $('playedFor').textContent = Math.round(G.clock.sec / 60) + ' min played this session';
+  playedFor();
   progressReport(); showOffline();
 };
 /* what each child has done, and what the smart practice is bringing back */
@@ -566,11 +568,13 @@ function progressReport() {
 }
 $('setMusic').onchange = () => { G.settings.music = $('setMusic').checked; G.saveSettings(); quietUi(); G.settings.music ? G.resumeMusic() : G.stopMusic(); };
 $('setAim').onchange = () => { G.settings.aim = $('setAim').value; G.saveSettings(); };
-$('setLimit').onchange = () => { G.settings.limit = parseInt($('setLimit').value, 10); G.saveSettings(); };
-$('setReset').onclick = () => { G.clock.sec = 0; $('playedFor').textContent = 'Timer reset'; };
+function playedFor() { const l = G.timeLeft(); $('playedFor').textContent = l === Infinity ? 'No time limit' : l <= 0 ? 'Time is up' : Math.ceil(l / 60) + ' min left'; }
+$('setLimit').onchange = () => { G.settings.limit = parseInt($('setLimit').value, 10); G.saveSettings(); playedFor(); };
+$('setMore').onclick = () => { if (G.settings.limit > 0) G.clock.sec = Math.min(G.clock.sec, G.settings.limit * 60) - 600; G.clock.last = Date.now(); saveClock(); playedFor(); };
+$('setReset').onclick = () => { G.clock = { sec: 0, last: Date.now() }; saveClock(); playedFor(); };
 $('setUnlock').onclick = () => { const who = G.coop ? Object.keys(G.coop) : [G.player]; const was = G.player; for (const n of who) { if (G.coop) G.usePlayer(n); G.prog.unlocked = C.levels.length - 1; G.saveProg(); } if (G.coop) G.usePlayer(was); $('playedFor').textContent = 'All levels unlocked for ' + who.join(' + '); };
 $('setWipe').onclick = () => { if (G.prog && confirm('Clear all of ' + G.player + "'s progress?")) { G.prog = blank(); G.saveProg(); $('playedFor').textContent = G.player + ' reset'; } };
-$('setClose').onclick = () => { $('settings').classList.add('hidden'); if (G.mode === G.modes.map) G.modes.map.start(); };
+$('setClose').onclick = () => { $('settings').classList.add('hidden'); if (restAsk) { restAsk = false; if (G.timeUp()) return restCard(); if (G.run) { if (G.run.held) { G.run.held = false; G.run.i--; G.nextStep(); } return; } } if (G.mode === G.modes.map) G.modes.map.start(); };
 
 /* ---------- share with friends: QR code for the friend link (that menu only shows Friend) ---------- */
 G.FRIEND_URL = CFG.url + '?friend=1';
@@ -636,29 +640,35 @@ $('setOffline').onclick = () => { $('offlineState').textContent = 'downloading�
 /* ---------- levels: each level is a list of steps (mode ids). About 70% play, 30% learning. ---------- */
 G.run = null;
 G.startLevel = idx => {
+  if (G.timeUp()) { G.run = null; G.sayNow('break'); return restCard(); }
   const level = C.levels[idx], steps = [];
   const list = level.steps.map(s => typeof s === 'string' ? { mode: s } : s);
   if (G.coop) { list.forEach((s, i) => steps.push({ ...s, who: G.KIDS[i % G.KIDS.length] })); } // take turns
   else steps.push(...list);
   G.run = { idx, level, steps, i: -1, oops: 0 };
+  { const q = G.prog.rest; if (q && q.lv === level.id && !!q.team === !!G.coop && q.i < steps.length) { G.run.i = q.i - 1; G.run.kept = q.kills; } } // the time ran out here last time: carry on from there
   G.sayNow('lv_' + level.id);
   G.showCard(level.emoji + ' ' + level.name, level.emoji, '', '▶', () => G.nextStep());
 };
 G.nextStep = () => {
   const R = G.run; if (!R) return; R.i++;
-  if (R.i > 0 && R.i < R.steps.length && G.timeUp()) return breakTime();
+  if (R.i < R.steps.length && G.timeUp()) { R.held = true; return G.restTime(); }
   if (R.i >= R.steps.length) return levelDone();
   const st = R.steps[R.i];
   if (G.coop && st.who && st.who !== G.player) { G.usePlayer(st.who); G.pendingSay = 'turn_' + st.who.toLowerCase(); }
   const m = G.modes[st.mode]; if (!m) { console.error('no mode ' + st.mode); return G.nextStep(); }
   G.setMode(m, R, st);
 };
-G.stepDone = (oops = 0) => { const R = G.run; if (!R) return G.setMode(G.modes.map); R.oops += oops; G.earn(2); G.nextStep(); };
+G.stepDone = (oops = 0) => { const R = G.run; if (!R) return G.setMode(G.modes.map); R.oops += oops; G.forgetRest(); G.earn(2); G.nextStep(); };
 G.pendingSay = null; // e.g. "Remi's turn!", said before the next mode's own intro (sayNow picks it up)
-function breakTime() {
-  G.run.i--; // carry on from here next time
-  G.sayNow('break');
-  G.showCard('🌴', '🧃🤸📚', '', '🗺️', () => { G.run = null; G.setMode(G.modes.map); });
+/* time for a rest: remember the place (which part, how many baddies are done), then a card that only a grown-up can get past */
+let restAsk = false;
+const eachProg = f => { const was = G.player; for (const n of G.coop ? Object.keys(G.coop) : [G.player]) { G.usePlayer(n); f(G.prog); G.saveProg(); } G.usePlayer(was); };
+G.forgetRest = () => { if (G.prog && G.prog.rest) eachProg(p => { delete p.rest; }); };
+G.restTime = (kills = 0) => { const R = G.run; if (!R) return; eachProg(p => { p.rest = { lv: R.level.id, i: R.i, kills, team: !!G.coop }; }); saveClock(); G.keys = {}; G.sayNow('break'); restCard(); };
+function restCard() {
+  const at = new Date(G.clock.last + REST).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  G.showCard('😴', '🧃🤸📚', 'Back at ' + at, '🗺️', () => { G.run = null; if (G.mode !== G.modes.map) G.setMode(G.modes.map, true); }, '⚙️', () => { restAsk = true; $('setBtn').click(); });
 }
 /* a level can have its own version of a line: with "v": "_j" the key gate_open becomes gate_open_j when that line exists */
 G.vkey = k => { const v = G.run && G.run.level.v; return v && k && C.lines[k + v] ? k + v : k; };
@@ -685,6 +695,6 @@ G.boot = () => {
   buildMenu(); refreshMenu(); quietUi(); fit();
   G.setMode(G.modes.map, true);
   requestAnimationFrame(loop);
-  if (/[?&]test\b/.test(location.search)) for (const f of ['bot','touch','view','stuck','drive']) { const s = document.createElement('script'); s.src = 'test/' + f + '.js'; document.body.appendChild(s); } // test harness (online only)
+  if (/[?&]test\b/.test(location.search)) for (const f of ['bot','touch','view','stuck','drive','limit','extras']) { const s = document.createElement('script'); s.src = 'test/' + f + '.js'; document.body.appendChild(s); } // test harness (online only)
 };
 })();

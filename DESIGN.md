@@ -1,6 +1,6 @@
 # Dead City Dinos
 
-Approved by Dad on 26/12/2026. Felix's idea, for Felix (5) and Remi (3, easy level).
+Approved by Dad on 26/12/2026. Felix's idea, for Felix and Remi (easy level).
 
 **Story.** 2076. People used AI to bring the dinosaurs back. Then ORBIT, the AI, took over the satellites and wiped out the human world. Superhero Felix and sidekick Remi ride Blaze the triceratops, save what's left and find out what happened and how to switch ORBIT off.
 
@@ -29,7 +29,7 @@ Approved by Dad on 26/12/2026. Felix's idea, for Felix (5) and Remi (3, easy lev
 
 ## Added after Felix's first play (26 December 2026)
 - **The crew.** Four people talk over the headset, each with a live face: Tex Turbo (excitable Texan, the narrator), Doctor Priya Pixel (young scientist, clues and story; the diary is her grandma's), Kingston Volt (bounty hunter, guns, doors, eggs), Sarge McThunder (war veteran, what to shoot and what to dodge).
-- **Up and down.** Look and aim up and down. Climb vines, ride ramps and bridges, fly with rockets (fuel refills on the ground; Remi's never runs out), swim and dive in the flooded block, three doors to open, flying dinosaurs. Later worlds should use all of these.
+- **Up and down.** Look and aim up and down. Climb vines, ride ramps and bridges, fly with rockets (fuel comes from fuel cells since version 14), swim and dive in the flooded block, three doors to open, flying dinosaurs. Later worlds should use all of these.
 - **Five golden eggs** hidden high and deep. All five turn Blaze gold.
 
 ## The Jungle Lab (World 2, built 26 December 2026)
@@ -88,6 +88,19 @@ What we learned: the aim stick is too much for younger players, turning round wh
 - **Quiet, then something big.** One big moment at a time. The music fades, a heart beats and the edges go dark first. Far fewer rocks, space junk, chests and loose coins.
 - **It grows.** Difficulty goes up a little after each win and down after each loss (`G.prog.grit`), and with each world. Later, small baddies run round behind and a pack comes once per world. The easy level stays gentle.
 - **Puzzles** (`modes/brains.js`): the code door keeps the clues found on screen, lights up the next one and keeps right answers after a miss. New: odd one out, copy the tune, feed the dinosaur, what comes next. Each has five levels that go up by world and by how the player does; Remi stays on the first two. A hand shows what to do when they are stuck. Treasure doors now open with one of these.
+
+## Play time (28 December 2026)
+- **30 minutes, then a rest.** One clock for the whole device, whoever plays. A little hourglass appears for the last five minutes. When time is up, play stops at the next quiet moment (at most 75 seconds later, or three minutes to finish a boss).
+- **Their place is kept:** which part of the world and how many baddies are done, along with coins, clues and guns.
+- **A 30-minute rest starts a fresh 30 minutes.** Grown-ups can give 10 more minutes, change the time or turn it off, behind the sum. `test/limit.js` checks all of it.
+
+## Fuel, silly secrets and the mystery board (28 December 2026)
+- **Quick taps.** Every tap fires a shot, however fast they come; taps that arrive too quickly wait their turn. Holding still works.
+- **Rocket fuel.** A full tank is about 8 seconds of flying and no longer fills itself. Fuel cells do that: each is half a tank. Six are laid out in every world, four on the streets and two on the roofs, and they come back after a while, sooner when the tank is nearly dry and none are left. The ring round the rocket button is the gauge. When it runs low the finder points at the nearest cell. An empty rocket still hops high enough to clear a stomp, so nobody is ever stuck. On the easy level the tank lasts three times as long and never runs quite dry. The shop sells two bigger tanks.
+- **18 silly secrets** (`modes/secrets.js`), three in every world: Nugget the chicken in six different outfits, giant ducks, a golden toilet, a mushroom choir, a sleeping baby dinosaur, a snack machine, an arcade game, a washing machine full of socks, a microwave, a gnome that only moves when nobody is looking, a button marked with nothing at all, and Dusty the robot vacuum. Each makes its own noise when Blaze is near. They are never needed to win, and the finder doesn't give them away. Prizes: a duck hat for 6, a Nugget hat for all six Nuggets, a detective hat for all 18.
+- **The mystery board** (`modes/board.js`), on the map: twelve cards joined with red string. Playing raises a question (why do dinosaurs drop coins? who made them? why is there a chicken on the moon?) and playing on answers it. This is how coins, eggs, barrels, fuel cells, doors, monsters and the silly secrets all belong to the one story. Questions come at quiet moments only, at least 70 seconds apart, and each is said once.
+- **Satellite Base ladders.** The glowing ladders were planned but never built. Now they are there.
+- `test/extras.js` checks all of this: `G.fuelTest()`, `G.secretTest(level, who)` and `G.boardTest()`.
 
 ## Going public (26 December 2026)
 - `about.html` is the public game page, `press/` holds its pictures. `tools\Make-Release.ps1` makes the two downloads in `release\` (not in git): one for itch.io, one that runs from a folder on a PC with its voices packed in `voice-pack.js`.

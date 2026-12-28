@@ -36,6 +36,16 @@ const FX = {
   heart: (a, t) => { tone(a, t, .16, .42, 'sine', 66, 40, .012); tone(a, t + .2, .2, .3, 'sine', 58, 34, .012); },
   creak: (a, t) => { for (let i = 0; i < 4; i++) tone(a, t + i * .19 + Math.random() * .05, .16, .07, 'sawtooth', 120 + Math.random() * 50, 85, .03, 700); hiss(a, t + .5, 1, .07, 'highpass', 2600, 1500, 1, .3); },
   note0: (a, t) => tone(a, t, .45, .16, 'triangle', 392, 392), note1: (a, t) => tone(a, t, .45, .16, 'triangle', 494, 494), note2: (a, t) => tone(a, t, .45, .16, 'triangle', 587, 587), note3: (a, t) => tone(a, t, .45, .16, 'triangle', 784, 784),
+  /* fuel, and the silly secrets */
+  fill: (a, t) => { tone(a, t, .4, .13, 'sine', 260, 1150, .03); hiss(a, t, .3, .06, 'highpass', 2500, 6000, 1, .08); tone(a, t + .36, .3, .1, 'triangle', 1319, 1319); },
+  putt: (a, t) => { for (let i = 0; i < 3; i++) { tone(a, t + i * .12, .08, .2, 'square', 120 - i * 18, 60, .005, 600); hiss(a, t + i * .12, .07, .1, 'lowpass', 900, 200); } hiss(a, t + .38, .3, .05, 'bandpass', 1800, 500, 2, .04); },
+  quack: (a, t) => { for (const d of [0, .2]) { tone(a, t + d, .15, .13, 'sawtooth', 620, 360, .015, 2300); tone(a, t + d, .15, .06, 'square', 310, 190, .015, 1500); } },
+  cluck: (a, t) => { for (let i = 0; i < 3; i++) tone(a, t + i * .13, .07, .1, 'square', 780, 520, .008, 1900); tone(a, t + .42, .3, .12, 'sawtooth', 640, 1150, .05, 2400); },
+  snore: (a, t) => { hiss(a, t, .8, .09, 'bandpass', 240, 420, 5, .3); tone(a, t + 1, .5, .05, 'sine', 620, 380, .12); },
+  flush: (a, t) => { hiss(a, t, 1.8, .3, 'bandpass', 2200, 260, 1.4, .08); tone(a, t + .3, 1.3, .1, 'sine', 420, 60, .2); for (let i = 0; i < 4; i++) tone(a, t + 1.5 + i * .13, .1, .1, 'sine', 180 + i * 40, 90); },
+  pop: (a, t) => tone(a, t, .07, .16, 'sine', 260, 900), hum: (a, t) => { [523, 587, 659, 587].forEach((f, i) => tone(a, t + i * .19, .2, .05, 'triangle', f, f, .04)); },
+  bleep: (a, t) => { [660, 880, 550, 990].forEach((f, i) => tone(a, t + i * .08, .07, .05, 'square', f, f)); }, giggle: (a, t) => { for (let i = 0; i < 6; i++) tone(a, t + i * .09, .07, .08, 'triangle', 900 - i * 45, 1250 - i * 60, .01); },
+  kick: (a, t) => { tone(a, t, .2, .32, 'sine', 125, 40); hiss(a, t + .2, .05, .06, 'highpass', 7000, 8000); },
   warn: (a, t) => tone(a, t, .5, .07, 'sine', 900, 300), door: (a, t) => { hiss(a, t, 1.4, .25, 'lowpass', 500, 90, 3, .2); tone(a, t, 1.3, .16, 'sawtooth', 50, 70, .2, 300); }
 };
 G.fx = (n, delay = 0) => { const ac = ready(); if (ac && live < 26 && FX[n]) FX[n](ac, ac.currentTime + delay + .005); };
